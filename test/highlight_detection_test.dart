@@ -162,4 +162,67 @@ void main() {
       expect(clips, isEmpty);
     });
   });
+
+  group('Analyse rapide (images + sons)', () {
+    final service = HighlightDetectionService();
+    const second = Duration(seconds: 1);
+
+    test('trouve la chute : mouvement brusque suivi d’un bruit fort', () {
+      const duration = Duration(minutes: 5);
+      // Chute à 3:20 (200 s), bruit/rires juste après.
+      final motion = List.generate(300, (i) => i == 200 ? 1.0 : 0.05);
+      final loudness =
+          List.generate(600, (i) => (i >= 401 && i < 410) ? 1.0 : 0.05);
+
+      final clips = service.detectQuick(
+        loudness: loudness,
+        loudnessWindow: window,
+        motion: motion,
+        motionWindow: second,
+        videoDuration: duration,
+      );
+
+      expect(clips, isNotEmpty);
+      final best = clips.first;
+      expect(best.start, lessThanOrEqualTo(const Duration(seconds: 200)));
+      expect(best.end, greaterThan(const Duration(seconds: 202)));
+      expect(best.explanation, contains('Chute ou choc'));
+    });
+
+    test('sans images lisibles : se base sur le son', () {
+      const duration = Duration(minutes: 3);
+      final loudness =
+          List.generate(360, (i) => (i >= 200 && i < 210) ? 1.0 : 0.0);
+      final clips = service.detectQuick(
+        loudness: loudness,
+        loudnessWindow: window,
+        motion: const [],
+        motionWindow: second,
+        videoDuration: duration,
+      );
+      expect(clips, isNotEmpty);
+      expect(clips.first.start, lessThan(const Duration(seconds: 105)));
+      expect(clips.first.end, greaterThan(const Duration(seconds: 100)));
+    });
+
+    for (final length in ClipLength.values) {
+      test('clips de ${length.label} : bonne durée', () {
+        const duration = Duration(minutes: 30);
+        final clips = service.detectQuick(
+          loudness: List.generate(3600, (i) => (i % 50) / 50),
+          loudnessWindow: window,
+          motion: List.generate(1800, (i) => (i % 37) / 37),
+          motionWindow: second,
+          videoDuration: duration,
+          length: length,
+        );
+        expect(clips, isNotEmpty);
+        for (final c in clips) {
+          final d = c.end - c.start;
+          expect(d, greaterThanOrEqualTo(length.min));
+          expect(d, lessThanOrEqualTo(length.max));
+        }
+      });
+    }
+  });
 }

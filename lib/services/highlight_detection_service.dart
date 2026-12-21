@@ -149,47 +149,129 @@ class HighlightDetectionService {
     return result;
   }
 
-  /// Vidéo sans parole (musique, sport…) : fenêtres fixes, volume seul.
+  /// Vidéo sans parole (musique, sport…) : volume seul.
   List<ClipCandidate> _candidatesFromAudioOnly(
     List<double> loudness,
     Duration window,
     Duration videoDuration,
     ClipLength clipLength,
-  ) {
+  ) =>
+      _quickCandidates(
+        loudness: loudness,
+        loudnessWindow: window,
+        motion: const [],
+        motionWindow: const Duration(seconds: 1),
+        videoDuration: videoDuration,
+        clipLength: clipLength,
+      );
+
+  /// Analyse rapide : images et sons, sans la parole.
+  ///
+  /// [motion] : mouvement normalisé, une valeur par [motionWindow].
+  List<ClipCandidate> detectQuick({
+    required List<double> loudness,
+    required Duration loudnessWindow,
+    required List<double> motion,
+    required Duration motionWindow,
+    required Duration videoDuration,
+    ClipLength length = ClipLength.short,
+    int maxClips = 5,
+  }) {
+    final candidates = _quickCandidates(
+      loudness: loudness,
+      loudnessWindow: loudnessWindow,
+      motion: motion,
+      motionWindow: motionWindow,
+      videoDuration: videoDuration,
+      clipLength: length,
+    );
+    return _selection.selectTopClips(candidates, limit: maxClips);
+  }
+
+  List<ClipCandidate> _quickCandidates({
+    required List<double> loudness,
+    required Duration loudnessWindow,
+    required List<double> motion,
+    required Duration motionWindow,
+    required Duration videoDuration,
+    required ClipLength clipLength,
+  }) {
     final result = <ClipCandidate>[];
     if (videoDuration < clipLength.min) return result;
 
     // Si la vidéo est plus courte que la longueur idéale, un seul clip.
     final size =
         videoDuration < clipLength.ideal ? videoDuration : clipLength.ideal;
-    const step = Duration(seconds: 5);
 
-    // Pic de volume de chaque bloc de 5 s, calculé une fois.
-    final blockCount = (videoDuration.inMilliseconds / step.inMilliseconds).ceil();
-    final blocks = [
+    // Mesures par seconde, calculées une fois.
+    const block = Duration(seconds: 1);
+    final blockCount = videoDuration.inSeconds;
+    final hasMotion = motion.isNotEmpty;
+    final sound = [
       for (var b = 0; b < blockCount; b++)
-        _peak(loudness, window, step * b, step * (b + 1)),
+        _peak(loudness, loudnessWindow, block * b, block * (b + 1)),
     ];
-    final blocksPerClip = (size.inMilliseconds / step.inMilliseconds).floor();
+    final move = [
+      for (var b = 0; b < blockCount; b++)
+        hasMotion ? _peak(motion, motionWindow, block * b, block * (b + 1)) : 0.0,
+    ];
+    // « Impact » : un mouvement brusque accompagné d'un son fort dans les
+    // 2 secondes (chute + choc, gag + rires).
+    final impact = [
+      for (var b = 0; b < blockCount; b++)
+        math.min(
+          move[b],
+          [for (var k = b; k <= b + 2 && k < blockCount; k++) sound[k]]
+              .reduce(math.max),
+        ),
+    ];
 
-    for (var b = 0; b + blocksPerClip <= blockCount; b++) {
-      final start = step * b;
-      final end = start + size;
-      if (end > videoDuration) break;
-      final top = _Top3();
-      for (var k = b; k < b + blocksPerClip; k++) {
-        top.add(blocks[k]);
+    final blocksPerClip = size.inSeconds;
+    const step = 5; // une position de départ toutes les 5 s
+
+    for (var start = 0; start + blocksPerClip <= blockCount; start += step) {
+      final soundTop = _Top3();
+      final moveTop = _Top3();
+      var bestImpact = 0.0;
+      var activity = 0.0;
+      var peakBlock = start;
+      var peakValue = -1.0;
+      for (var k = start; k < start + blocksPerClip; k++) {
+        soundTop.add(sound[k]);
+        moveTop.add(move[k]);
+        if (impact[k] > bestImpact) bestImpact = impact[k];
+        activity += move[k];
+        final excitement = sound[k] + move[k];
+        if (excitement > peakValue) {
+          peakValue = excitement;
+          peakBlock = k;
+        }
       }
-      result.add(_scoring.createCandidate(
-        start: start,
-        end: end,
-        title: 'Moment fort à ${_clock(start)}',
-        visualInterest: 0.5,
-        audioInterest: top.average,
-        dialogueInterest: 0,
-        contextRelevance: 0.5,
-        pacing: 0.5,
-      ));
+      activity /= blocksPerClip;
+
+      final audio = soundTop.average;
+      final visual = moveTop.average;
+      final double raw = hasMotion
+          ? 0.35 * visual + 0.35 * audio + 0.2 * bestImpact + 0.1 * activity
+          : audio;
+
+      final reasons = <String>[
+        if (bestImpact >= 0.6) 'Chute ou choc probable (image + son)',
+        if (visual >= 0.7) 'Mouvement brusque',
+        if (audio >= 0.7) 'Pic sonore (rires, cris, choc)',
+        if (activity >= 0.5) 'Beaucoup d’action',
+      ];
+
+      final candidate = ClipCandidate(
+        start: block * start,
+        end: block * (start + blocksPerClip),
+        score: raw * 100,
+        title: 'Moment fort vers ${_clock(block * peakBlock)}',
+        explanation:
+            reasons.isEmpty ? 'Passage à examiner davantage.' : reasons.join(' • '),
+      );
+      result.add(
+          _withLengthPreference(candidate, blocksPerClip, clipLength));
     }
     return result;
   }

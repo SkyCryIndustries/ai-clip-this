@@ -3,12 +3,14 @@ import 'dart:io' show File;
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../models/analysis_mode.dart';
 import '../models/audio_analysis.dart';
 import '../models/clip_length.dart';
 import '../models/video_analysis.dart';
 import '../models/video_project.dart';
 import '../services/highlight_detection_service.dart';
 import '../services/project_store.dart';
+import '../services/quick_analysis_service.dart';
 import '../services/transcription_service.dart';
 import '../theme/app_colors.dart';
 
@@ -29,6 +31,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _isAnalyzing = false;
   TranscriptionProgress? _progress;
   String? _analysisError;
+
+  /// Durée de la dernière analyse, pour comparer les deux modes.
+  Duration? _analysisTime;
   late List<TranscriptSegment> _segments;
   late List<ClipCandidate> _clips;
 
@@ -101,41 +106,67 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _analyze() async {
+    final mode = _project.analysisMode;
+    if (mode == AnalysisMode.quick && !_controller.value.isInitialized) {
+      setState(() => _analysisError =
+          'Attends que la vidéo soit chargée, puis relance l’analyse.');
+      return;
+    }
+
     setState(() {
       _isAnalyzing = true;
       _analysisError = null;
+      _analysisTime = null;
       _segments = [];
       _clips = [];
       _progress = null;
     });
+    final stopwatch = Stopwatch()..start();
+    void report(TranscriptionProgress p) {
+      if (mounted) setState(() => _progress = p);
+    }
 
     try {
-      final result = await LocalTranscriptionService().transcribe(
-        path: _project.path,
-        bytes: _project.bytes,
-        videoName: _project.name,
-        onProgress: (p) {
-          if (mounted) setState(() => _progress = p);
-        },
-        // Les phrases s'affichent au fur et à mesure.
-        onSegment: (s) {
-          if (mounted) setState(() => _segments.add(s));
-        },
-      );
-      if (mounted) {
-        setState(() => _progress =
-            const TranscriptionProgress('Recherche des moments forts…'));
+      if (mode == AnalysisMode.quick) {
+        final result = await QuickAnalysisService().analyze(
+          path: _project.path,
+          bytes: _project.bytes,
+          videoName: _project.name,
+          videoDuration: _controller.value.duration,
+          onProgress: report,
+        );
+        _project
+          ..transcript = null
+          ..loudness = result.loudness
+          ..loudnessWindow = result.loudnessWindow
+          ..motion = result.motion;
+      } else {
+        final result = await LocalTranscriptionService().transcribe(
+          path: _project.path,
+          bytes: _project.bytes,
+          videoName: _project.name,
+          onProgress: report,
+          // Les phrases s'affichent au fur et à mesure.
+          onSegment: (s) {
+            if (mounted) setState(() => _segments.add(s));
+          },
+        );
+        _project
+          ..transcript = result.segments
+          ..loudness = result.loudness
+          ..loudnessWindow = result.loudnessWindow
+          ..motion = null;
       }
+      _project.analyzedWith = mode;
 
-      _project
-        ..transcript = result.segments
-        ..loudness = result.loudness
-        ..loudnessWindow = result.loudnessWindow;
+      report(const TranscriptionProgress('Recherche des moments forts…'));
       final clips = _detectClips();
+      stopwatch.stop();
       if (!mounted) return;
       setState(() {
-        _segments = [...result.segments];
+        _segments = [...?_project.transcript];
         _clips = clips;
+        _analysisTime = stopwatch.elapsed;
         _isAnalyzing = false;
       });
     } catch (e) {
@@ -153,13 +184,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final videoDuration = _controller.value.isInitialized
         ? _controller.value.duration
         : (segments.isEmpty ? Duration.zero : segments.last.end);
-    final clips = HighlightDetectionService().detect(
-      transcript: segments,
-      loudness: _project.loudness ?? const [],
-      loudnessWindow: _project.loudnessWindow,
-      videoDuration: videoDuration,
-      length: _project.clipLength,
-    );
+    final detector = HighlightDetectionService();
+    final clips = _project.analyzedWith == AnalysisMode.quick
+        ? detector.detectQuick(
+            loudness: _project.loudness ?? const [],
+            loudnessWindow: _project.loudnessWindow,
+            motion: _project.motion ?? const [],
+            motionWindow: QuickAnalysisService.motionWindow,
+            videoDuration: videoDuration,
+            length: _project.clipLength,
+          )
+        : detector.detect(
+            transcript: segments,
+            loudness: _project.loudness ?? const [],
+            loudnessWindow: _project.loudnessWindow,
+            videoDuration: videoDuration,
+            length: _project.clipLength,
+          );
     _project.clips = clips;
     return clips;
   }
@@ -169,7 +210,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _setClipLength(ClipLength length) {
     _project.clipLength = length;
     setState(() {
-      if (_project.transcript != null) _clips = _detectClips();
+      if (_project.analyzedWith != null) _clips = _detectClips();
     });
   }
 
@@ -277,6 +318,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
+          'Type d’analyse',
+          style: TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<AnalysisMode>(
+            segments: [
+              for (final m in AnalysisMode.values)
+                ButtonSegment(value: m, label: Text(m.label)),
+            ],
+            selected: {_project.analysisMode},
+            showSelectedIcon: false,
+            onSelectionChanged: _isAnalyzing
+                ? null
+                : (s) => setState(() => _project.analysisMode = s.first),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _project.analysisMode.description,
+          style: const TextStyle(color: Colors.white38, fontSize: 12),
+        ),
+        const SizedBox(height: 16),
+        const Text(
           'Longueur des clips',
           style: TextStyle(color: Colors.white70, fontSize: 13),
         ),
@@ -308,9 +374,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 : const Icon(Icons.auto_awesome),
             label: Text(_isAnalyzing
                 ? 'Analyse en cours…'
-                : _segments.isEmpty
-                    ? 'Analyser la vidéo'
-                    : 'Relancer l’analyse'),
+                : _project.analyzedWith == null
+                    ? 'Lancer l’analyse ${_project.analysisMode.label.toLowerCase()}'
+                    : 'Relancer l’analyse ${_project.analysisMode.label.toLowerCase()}'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.button,
               foregroundColor: Colors.white,
@@ -329,12 +395,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
             backgroundColor: Colors.white10,
           ),
         ],
+        if (!_isAnalyzing && _analysisTime != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Analyse ${_project.analyzedWith!.label.toLowerCase()} terminée en '
+            '${_elapsed(_analysisTime!)}'
+            '${_project.analyzedWith == AnalysisMode.quick && (_project.motion?.isEmpty ?? true) ? ' (son uniquement : images illisibles sur cet appareil)' : ''}.',
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
+          ),
+        ],
         if (_analysisError != null) ...[
           const SizedBox(height: 12),
           Text('Erreur : $_analysisError',
               style: const TextStyle(color: Colors.redAccent)),
         ],
-        if (!_isAnalyzing && _segments.isNotEmpty && _clips.isEmpty) ...[
+        if (!_isAnalyzing && _project.analyzedWith != null && _clips.isEmpty) ...[
           const SizedBox(height: 18),
           Text(
             'Aucun clip de ${_project.clipLength.label} trouvé : la vidéo est '
@@ -501,4 +576,9 @@ class _ClipCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _elapsed(Duration d) {
+  if (d.inMinutes == 0) return '${d.inSeconds} s';
+  return '${d.inMinutes} min ${d.inSeconds.remainder(60).toString().padLeft(2, '0')} s';
 }

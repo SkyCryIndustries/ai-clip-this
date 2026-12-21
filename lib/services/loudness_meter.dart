@@ -23,6 +23,9 @@ class LoudnessMeter {
   /// Volume (RMS) de chaque fenêtre, de 0 à 1.
   List<double> get levels => List.unmodifiable(_levels);
 
+  /// Durée d'audio déjà mesurée.
+  Duration get measured => window * _levels.length;
+
   void add(Float32List samples) {
     for (final s in samples) {
       _sumSquares += s * s;

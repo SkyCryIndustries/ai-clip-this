@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'analysis_mode.dart';
 import 'audio_analysis.dart';
 import 'clip_length.dart';
 import 'video_analysis.dart';
@@ -35,6 +36,13 @@ class VideoProject {
   /// [loudnessWindow]). Gardé pour recalculer les clips sans réécouter.
   List<double>? loudness;
   Duration loudnessWindow = const Duration(milliseconds: 500);
+
+  /// Mouvement à l'écran (analyse rapide), une valeur par seconde.
+  List<double>? motion;
+
+  /// Type d'analyse choisi, et celui qui a produit les résultats actuels.
+  AnalysisMode analysisMode = AnalysisMode.quick;
+  AnalysisMode? analyzedWith;
 
   /// Longueur de clips choisie par l'utilisateur.
   ClipLength clipLength = ClipLength.short;

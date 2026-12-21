@@ -13,10 +13,10 @@ enum ClipLength {
     ideal: Duration(minutes: 4),
   ),
   long(
-    label: '10–15 min',
-    min: Duration(minutes: 10),
-    max: Duration(minutes: 15),
-    ideal: Duration(minutes: 12),
+    label: '5–10 min',
+    min: Duration(minutes: 5),
+    max: Duration(minutes: 10),
+    ideal: Duration(minutes: 7),
   );
 
   const ClipLength({
