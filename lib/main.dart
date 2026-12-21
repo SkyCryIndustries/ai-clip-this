@@ -1,5 +1,9 @@
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:video_player/video_player.dart';
+import 'dart:typed_data';
+import 'services/transcription_service.dart';
 
 void main() {
   runApp(const ClipThisApp());
@@ -24,10 +28,61 @@ class ClipThisApp extends StatelessWidget {
   }
 }
 
-class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+class HomePage extends StatefulWidget {
+    const HomePage({super.key});
+
+      @override
+        State<HomePage> createState() => _HomePageState();
+        }
+
+        class _HomePageState extends State<HomePage> {
+            String? _videoName;
+              PlatformFile? _selectedVideo;
+              bool _projectExpanded = false;   
+  VideoPlayerController? _videoController;
+  Uint8List? _videoBytes;
+  bool _isAnalyzing = false;
+List<String> _transcription = [];
+String? _analysisError;
 
   @override
+void dispose() {
+  _videoController?.dispose();
+  super.dispose();
+}
+Future<void> _analyzeVideo() async {
+  if (_videoBytes == null || _videoName == null) {
+    return;
+  }
+
+  setState(() {
+    _isAnalyzing = true;
+    _transcription = [];
+    _analysisError = null;
+  });
+
+  try {
+    final segments = await LocalTranscriptionService().transcribe(
+      videoBytes: _videoBytes!,
+      videoName: _videoName!,
+      language: 'auto',
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _transcription = segments.map((segment) => segment.text).toList();
+      _isAnalyzing = false;
+    });
+  } catch (error) {
+    if (!mounted) return;
+
+    setState(() {
+      _analysisError = error.toString();
+      _isAnalyzing = false;
+    });
+  }
+}
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
@@ -97,8 +152,40 @@ class HomePage extends StatelessWidget {
                     const SizedBox(height: 22),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: () => _message(context),
+                      child: ElevatedButton.icon(                       
+onPressed: () async {
+  final PlatformFile? file = await FilePicker.pickFile(
+    type: FileType.video,
+  );
+
+if (file != null) {
+  final bytes = await file.readAsBytes();
+
+  final controller = VideoPlayerController.networkUrl(
+    Uri.dataFromBytes(
+      bytes,
+      mimeType: 'video/mp4',
+    ),
+  );
+
+  await controller.initialize();
+
+  await _videoController?.dispose();
+
+  if (!mounted) {
+    await controller.dispose();
+    return;
+  }
+
+  setState(() {
+    _selectedVideo = file;
+    _videoName = file.name;
+    _videoBytes = bytes;
+    _videoController = controller;
+  });
+  }
+},
+
                         icon: const Icon(Icons.add),
                         label: const Text('Importer une vidéo'),
                         style: ElevatedButton.styleFrom(
@@ -140,7 +227,7 @@ class HomePage extends StatelessWidget {
                   color: const Color(0xFF1B1A29),
                   borderRadius: BorderRadius.circular(18),
                 ),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('MES PROJETS',
@@ -148,10 +235,151 @@ class HomePage extends StatelessWidget {
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1)),
                     SizedBox(height: 12),
-                    Text(
-                      'Aucune vidéo pour le moment.',
-                      style: TextStyle(color: Colors.white54),
-                    ),
+                    InkWell(
+  onTap: () {
+    setState(() {
+      _projectExpanded = !_projectExpanded;
+    });
+  },
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          const Icon(
+            Icons.video_file,
+            color: Color(0xFFB18AFF),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _videoName ?? 'Aucune vidéo pour le moment',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 16,
+              ),
+            ),
+          ),
+          Icon(
+            _projectExpanded
+                ? Icons.keyboard_arrow_up
+                : Icons.keyboard_arrow_down,
+            color: Colors.white70,
+          ),
+        ],
+      ),
+      if (_projectExpanded) ...[
+        const SizedBox(height: 15),
+        const Divider(color: Colors.white24),
+        
+const Text(
+  'Vidéo importée',
+  style: TextStyle(color: Colors.white70),
+),
+const SizedBox(height: 8),
+
+if (_videoController != null &&
+    _videoController!.value.isInitialized) ...[
+  AspectRatio(
+    aspectRatio: _videoController!.value.aspectRatio,
+    child: VideoPlayer(_videoController!),
+  ),
+  Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      IconButton(
+        onPressed: () async {
+          final controller = _videoController!;
+          if (controller.value.isPlaying) {
+            await controller.pause();
+          } else {
+            await controller.play();
+          }
+          if (mounted) setState(() {});
+        },
+        icon: Icon(
+          _videoController!.value.isPlaying
+              ? Icons.pause
+              : Icons.play_arrow,
+          color: Colors.white,
+          size: 32,
+        ),
+      ),
+    ],
+  ),
+  VideoProgressIndicator(
+    _videoController!,
+    allowScrubbing: true,
+    colors: VideoProgressColors(
+      playedColor: Color(0xFF9868F5),
+      bufferedColor: Colors.white30,
+      backgroundColor: Colors.white12,
+    ),
+  ),
+],
+const SizedBox(height: 8),
+const SizedBox(height: 20),
+
+SizedBox(
+  width: double.infinity,
+  child: ElevatedButton.icon(
+    onPressed: _isAnalyzing || _videoBytes == null
+        ? null
+        : _analyzeVideo,
+    icon: _isAnalyzing
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+            ),
+          )
+        : const Icon(Icons.auto_awesome),
+    label: Text(
+      _isAnalyzing
+          ? 'Analyse en cours...'
+          : 'Analyser ma vidéo',
+    ),
+    style: ElevatedButton.styleFrom(
+      backgroundColor: const Color(0xFF9868F5),
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 15),
+    ),
+  ),
+),
+
+if (_analysisError != null) ...[
+  const SizedBox(height: 12),
+  Text(
+    'Erreur : $_analysisError',
+    style: const TextStyle(color: Colors.redAccent),
+  ),
+],
+
+if (_transcription.isNotEmpty) ...[
+  const SizedBox(height: 20),
+  const Text(
+    'TRANSCRIPTION',
+    style: TextStyle(
+      fontWeight: FontWeight.bold,
+      color: Color(0xFFB18AFF),
+    ),
+  ),
+  const SizedBox(height: 10),
+  ..._transcription.map(
+    (text) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text,
+        style: const TextStyle(color: Colors.white70),
+      ),
+    ),
+  ),
+],
+      ],
+    ],
+  ),
+),
                   ],
                 ),
               ),
