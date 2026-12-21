@@ -301,7 +301,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           const SizedBox(height: 18),
           const Text(
             'Aucun moment fort trouvé : la vidéo est peut-être trop courte '
-            '(il faut au moins 15 secondes).',
+            '(il faut au moins 1 minute).',
             style: TextStyle(color: Colors.white54, fontSize: 13),
           ),
         ],
@@ -430,7 +430,7 @@ class _ClipCard extends StatelessWidget {
                       Text(
                         '${formatDuration(clip.start)} → '
                         '${formatDuration(clip.end)} · '
-                        '${length.inSeconds} s',
+                        'durée ${formatDuration(length)}',
                         style: const TextStyle(
                             color: AppColors.accentLight, fontSize: 12),
                       ),

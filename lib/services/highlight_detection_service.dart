@@ -9,7 +9,8 @@ import 'clip_selection_service.dart';
 /// son volume sonore. Tout est calculé sur l'appareil, sans IA externe.
 ///
 /// 1. On génère des extraits candidats qui commencent et finissent sur une
-///    phrase (pas de coupe au milieu d'un mot), de 15 à 60 secondes.
+///    phrase (pas de coupe au milieu d'un mot), de 1 à 3 minutes : TikTok
+///    ne rémunère que les vidéos d'au moins 1 minute.
 /// 2. On note chacun : volume (rires, cris, applaudissements), réactions
 ///    dans le texte (!, ?, « incroyable »…), débit de parole, et si
 ///    l'extrait forme un passage complet.
@@ -24,15 +25,17 @@ class HighlightDetectionService {
   final ClipScoringService _scoring;
   final ClipSelectionService _selection;
 
-  static const minLength = Duration(seconds: 15);
-  static const maxLength = Duration(seconds: 60);
-  static const idealLength = Duration(seconds: 30);
+  static const minLength = Duration(seconds: 60);
+  static const maxLength = Duration(minutes: 3);
+  static const idealLength = Duration(seconds: 75);
 
   /// Longueurs visées pour les extraits candidats.
   static const _targets = [
-    Duration(seconds: 15),
-    Duration(seconds: 30),
-    Duration(seconds: 45),
+    Duration(seconds: 60),
+    Duration(seconds: 75),
+    Duration(seconds: 90),
+    Duration(seconds: 120),
+    Duration(seconds: 180),
   ];
 
   static const _reactionWords = [
@@ -175,7 +178,7 @@ class HighlightDetectionService {
       pacing: pacing,
     );
 
-    // Légère préférence pour les extraits proches de 30 s.
+    // Légère préférence pour les extraits proches de 1 min 15.
     final gap = (seconds - idealLength.inSeconds).abs() / idealLength.inSeconds;
     final lengthFactor = 1 - 0.15 * gap.clamp(0.0, 1.0);
 

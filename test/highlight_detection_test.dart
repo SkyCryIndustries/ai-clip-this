@@ -76,7 +76,7 @@ void main() {
       expect(best.end, greaterThanOrEqualTo(const Duration(seconds: 75)));
     });
 
-    test('les clips durent entre 15 et 60 s et ne se chevauchent pas', () {
+    test('les clips durent entre 1 et 3 min et ne se chevauchent pas', () {
       final transcript =
           _transcript(List.filled(40, 'Une phrase normale, sans plus.'));
       final clips = service.detect(
@@ -88,8 +88,8 @@ void main() {
       expect(clips.length, lessThanOrEqualTo(5));
       for (final c in clips) {
         final length = c.end - c.start;
-        expect(length, greaterThanOrEqualTo(const Duration(seconds: 15)));
-        expect(length, lessThanOrEqualTo(const Duration(seconds: 60)));
+        expect(length, greaterThanOrEqualTo(const Duration(minutes: 1)));
+        expect(length, lessThanOrEqualTo(const Duration(minutes: 3)));
       }
       for (final a in clips) {
         for (final b in clips) {
@@ -101,16 +101,16 @@ void main() {
 
     test('« fou » ne compte pas dans « foule »', () {
       final calm = service.detect(
-        transcript: _transcript(List.filled(6, 'La foule avance.')),
+        transcript: _transcript(List.filled(16, 'La foule avance.')),
         loudness: const [],
         loudnessWindow: window,
-        videoDuration: const Duration(seconds: 30),
+        videoDuration: const Duration(seconds: 80),
       );
       final excited = service.detect(
-        transcript: _transcript(List.filled(6, 'Il est fou.')),
+        transcript: _transcript(List.filled(16, 'Il est fou.')),
         loudness: const [],
         loudnessWindow: window,
-        videoDuration: const Duration(seconds: 30),
+        videoDuration: const Duration(seconds: 80),
       );
       expect(excited.first.score, greaterThan(calm.first.score));
     });
@@ -139,7 +139,7 @@ void main() {
         transcript: _transcript(['Bonjour !']),
         loudness: const [],
         loudnessWindow: window,
-        videoDuration: const Duration(seconds: 5),
+        videoDuration: const Duration(seconds: 50),
       );
       expect(clips, isEmpty);
     });
