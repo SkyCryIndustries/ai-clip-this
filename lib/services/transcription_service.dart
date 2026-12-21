@@ -44,11 +44,12 @@ abstract class TranscriptionService {
 
 /// Transcription 100 % sur l'appareil avec whisper.cpp.
 class LocalTranscriptionService implements TranscriptionService {
-  /// Modèle multilingue « small » quantifié : environ 190 Mo, téléchargé
-  /// une seule fois puis gardé sur l'appareil. Bon compromis entre qualité
-  /// en français et vitesse sur téléphone ("medium" fait 540 Mo et est
-  /// beaucoup plus lent).
-  static const WhisperModel model = WhisperModels.smallQ5_1;
+  /// Whisper large-v3-turbo quantifié : environ 570 Mo, téléchargé une
+  /// seule fois puis gardé sur l'appareil. C'est le modèle le plus précis
+  /// disponible à cette taille (qualité proche de large-v3, bien meilleur
+  /// que small en français), et il reste plus rapide que medium.
+  /// Règle du projet : la qualité passe avant la vitesse.
+  static const WhisperModel model = WhisperModels.largeV3TurboQ5_0;
 
   final LocalAudioExtractionService _audioService =
       LocalAudioExtractionService();
