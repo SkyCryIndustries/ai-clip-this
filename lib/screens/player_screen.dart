@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../models/audio_analysis.dart';
+import '../models/clip_length.dart';
 import '../models/video_analysis.dart';
 import '../models/video_project.dart';
 import '../services/highlight_detection_service.dart';
@@ -126,23 +127,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
             const TranscriptionProgress('Recherche des moments forts…'));
       }
 
-      final segments = result.segments;
-      final videoDuration = _controller.value.isInitialized
-          ? _controller.value.duration
-          : (segments.isEmpty ? Duration.zero : segments.last.end);
-      final clips = HighlightDetectionService().detect(
-        transcript: segments,
-        loudness: result.loudness,
-        loudnessWindow: result.loudnessWindow,
-        videoDuration: videoDuration,
-      );
-
       _project
-        ..transcript = segments
-        ..clips = clips;
+        ..transcript = result.segments
+        ..loudness = result.loudness
+        ..loudnessWindow = result.loudnessWindow;
+      final clips = _detectClips();
       if (!mounted) return;
       setState(() {
-        _segments = [...segments];
+        _segments = [...result.segments];
         _clips = clips;
         _isAnalyzing = false;
       });
@@ -153,6 +145,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _isAnalyzing = false;
       });
     }
+  }
+
+  /// Calcule les moments forts à partir de l'analyse déjà faite.
+  List<ClipCandidate> _detectClips() {
+    final segments = _project.transcript ?? const <TranscriptSegment>[];
+    final videoDuration = _controller.value.isInitialized
+        ? _controller.value.duration
+        : (segments.isEmpty ? Duration.zero : segments.last.end);
+    final clips = HighlightDetectionService().detect(
+      transcript: segments,
+      loudness: _project.loudness ?? const [],
+      loudnessWindow: _project.loudnessWindow,
+      videoDuration: videoDuration,
+      length: _project.clipLength,
+    );
+    _project.clips = clips;
+    return clips;
+  }
+
+  /// Change la longueur : les clips sont recalculés tout de suite, sans
+  /// réécouter la vidéo.
+  void _setClipLength(ClipLength length) {
+    _project.clipLength = length;
+    setState(() {
+      if (_project.transcript != null) _clips = _detectClips();
+    });
   }
 
   @override
@@ -258,6 +276,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text(
+          'Longueur des clips',
+          style: TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<ClipLength>(
+            segments: [
+              for (final l in ClipLength.values)
+                ButtonSegment(value: l, label: Text(l.label)),
+            ],
+            selected: {_project.clipLength},
+            showSelectedIcon: false,
+            onSelectionChanged:
+                _isAnalyzing ? null : (s) => _setClipLength(s.first),
+          ),
+        ),
+        const SizedBox(height: 14),
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
@@ -299,10 +336,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ],
         if (!_isAnalyzing && _segments.isNotEmpty && _clips.isEmpty) ...[
           const SizedBox(height: 18),
-          const Text(
-            'Aucun moment fort trouvé : la vidéo est peut-être trop courte '
-            '(il faut au moins 1 minute).',
-            style: TextStyle(color: Colors.white54, fontSize: 13),
+          Text(
+            'Aucun clip de ${_project.clipLength.label} trouvé : la vidéo est '
+            'peut-être trop courte. Essaie une longueur plus courte.',
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
           ),
         ],
         if (_clips.isNotEmpty) ...[

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_clip_this/models/audio_analysis.dart';
+import 'package:ai_clip_this/models/clip_length.dart';
 import 'package:ai_clip_this/services/highlight_detection_service.dart';
 import 'package:ai_clip_this/services/loudness_meter.dart';
 
@@ -76,27 +77,44 @@ void main() {
       expect(best.end, greaterThanOrEqualTo(const Duration(seconds: 75)));
     });
 
-    test('les clips durent entre 1 et 3 min et ne se chevauchent pas', () {
-      final transcript =
-          _transcript(List.filled(40, 'Une phrase normale, sans plus.'));
+    for (final length in ClipLength.values) {
+      test('clips de ${length.label} : bonne durée, sans chevauchement', () {
+        // 20 minutes de parole.
+        final transcript =
+            _transcript(List.filled(240, 'Une phrase normale, sans plus.'));
+        final clips = service.detect(
+          transcript: transcript,
+          loudness: const [],
+          loudnessWindow: window,
+          videoDuration: transcript.last.end,
+          length: length,
+        );
+        expect(clips, isNotEmpty);
+        expect(clips.length, lessThanOrEqualTo(5));
+        for (final c in clips) {
+          final d = c.end - c.start;
+          expect(d, greaterThanOrEqualTo(length.min));
+          expect(d, lessThanOrEqualTo(length.max));
+        }
+        for (final a in clips) {
+          for (final b in clips) {
+            if (identical(a, b)) continue;
+            expect(a.start < b.end && a.end > b.start, isFalse);
+          }
+        }
+      });
+    }
+
+    test('vidéo plus courte que la longueur choisie : aucun clip', () {
+      final transcript = _transcript(List.filled(24, 'Phrase.')); // 2 min
       final clips = service.detect(
         transcript: transcript,
         loudness: const [],
         loudnessWindow: window,
         videoDuration: transcript.last.end,
+        length: ClipLength.long,
       );
-      expect(clips.length, lessThanOrEqualTo(5));
-      for (final c in clips) {
-        final length = c.end - c.start;
-        expect(length, greaterThanOrEqualTo(const Duration(minutes: 1)));
-        expect(length, lessThanOrEqualTo(const Duration(minutes: 3)));
-      }
-      for (final a in clips) {
-        for (final b in clips) {
-          if (identical(a, b)) continue;
-          expect(a.start < b.end && a.end > b.start, isFalse);
-        }
-      }
+      expect(clips, isEmpty);
     });
 
     test('« fou » ne compte pas dans « foule »', () {

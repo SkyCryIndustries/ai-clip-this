@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/audio_analysis.dart';
+import '../models/clip_length.dart';
 import '../models/video_analysis.dart';
 import 'clip_scoring_service.dart';
 import 'clip_selection_service.dart';
@@ -9,8 +10,8 @@ import 'clip_selection_service.dart';
 /// son volume sonore. Tout est calculé sur l'appareil, sans IA externe.
 ///
 /// 1. On génère des extraits candidats qui commencent et finissent sur une
-///    phrase (pas de coupe au milieu d'un mot), de 1 à 3 minutes : TikTok
-///    ne rémunère que les vidéos d'au moins 1 minute.
+///    phrase (pas de coupe au milieu d'un mot), de la longueur choisie
+///    (voir [ClipLength]).
 /// 2. On note chacun : volume (rires, cris, applaudissements), réactions
 ///    dans le texte (!, ?, « incroyable »…), débit de parole, et si
 ///    l'extrait forme un passage complet.
@@ -24,19 +25,6 @@ class HighlightDetectionService {
 
   final ClipScoringService _scoring;
   final ClipSelectionService _selection;
-
-  static const minLength = Duration(seconds: 60);
-  static const maxLength = Duration(minutes: 3);
-  static const idealLength = Duration(seconds: 75);
-
-  /// Longueurs visées pour les extraits candidats.
-  static const _targets = [
-    Duration(seconds: 60),
-    Duration(seconds: 75),
-    Duration(seconds: 90),
-    Duration(seconds: 120),
-    Duration(seconds: 180),
-  ];
 
   static const _reactionWords = [
     // français
@@ -69,38 +57,92 @@ class HighlightDetectionService {
     required List<double> loudness,
     required Duration loudnessWindow,
     required Duration videoDuration,
+    ClipLength length = ClipLength.short,
     int maxClips = 5,
   }) {
     final candidates = transcript.isEmpty
-        ? _candidatesFromAudioOnly(loudness, loudnessWindow, videoDuration)
-        : _candidatesFromTranscript(transcript, loudness, loudnessWindow);
+        ? _candidatesFromAudioOnly(
+            loudness, loudnessWindow, videoDuration, length)
+        : _candidatesFromTranscript(
+            transcript, loudness, loudnessWindow, length);
 
     return _selection.selectTopClips(candidates, limit: maxClips);
   }
 
   // --- Génération des candidats -------------------------------------------
+  // --- Génération des candidats -------------------------------------------
 
+  /// Les mesures de chaque phrase sont calculées une seule fois, puis
+  /// additionnées : même une vidéo de 3 h s'analyse en une fraction de
+  /// seconde, quelle que soit la longueur choisie.
   List<ClipCandidate> _candidatesFromTranscript(
     List<TranscriptSegment> segments,
     List<double> loudness,
     Duration window,
+    ClipLength clipLength,
   ) {
-    final result = <ClipCandidate>[];
+    final n = segments.length;
+    final reactions = List<int>.filled(n + 1, 0); // sommes cumulées
+    final words = List<int>.filled(n + 1, 0);
+    final peaks = List<double>.filled(n, 0);
+    final endsSentence = List<bool>.filled(n, false);
+    final hooks = List<bool>.filled(n, false);
+    final wordPattern = RegExp(r'\S+');
 
-    for (var i = 0; i < segments.length; i++) {
+    for (var k = 0; k < n; k++) {
+      final text = segments[k].text;
+      reactions[k + 1] = reactions[k] + _countReactions(text);
+      words[k + 1] = words[k] + wordPattern.allMatches(text).length;
+      peaks[k] = _peak(loudness, window, segments[k].start, segments[k].end);
+      endsSentence[k] = _endsSentence(text);
+      hooks[k] = text.contains('!') || text.contains('?');
+    }
+
+    final result = <ClipCandidate>[];
+    final targets = clipLength.targets;
+
+    for (var i = 0; i < n; i++) {
+      final top = _Top3();
       var targetIndex = 0;
-      for (var j = i;
-          j < segments.length && targetIndex < _targets.length;
-          j++) {
+      for (var j = i; j < n && targetIndex < targets.length; j++) {
+        top.add(peaks[j]);
         final length = segments[j].end - segments[i].start;
-        if (length > maxLength) break;
-        if (length >= _targets[targetIndex] && length >= minLength) {
-          result.add(_score(segments, i, j, loudness, window));
-          // Passe à la longueur visée suivante.
-          while (targetIndex < _targets.length &&
-              length >= _targets[targetIndex]) {
-            targetIndex++;
-          }
+        if (length > clipLength.max) break;
+        if (length < targets[targetIndex]) continue;
+
+        final seconds = math.max(1, length.inMilliseconds / 1000);
+
+        // Réactions dans le texte, ramenées à 10 secondes.
+        final r = reactions[j + 1] - reactions[i];
+        final dialogue = (r * 10 / seconds / 2).clamp(0.0, 1.0);
+
+        // Débit : ~1 mot/s = mou, ~3,5 mots/s = très dynamique.
+        final w = words[j + 1] - words[i];
+        final pacing = ((w / seconds - 1) / 2.5).clamp(0.0, 1.0);
+
+        // Passage complet : commence après une fin de phrase, finit sur une.
+        final startsClean = i == 0 || endsSentence[i - 1];
+        final context = (startsClean ? 0.4 : 0.0) +
+            (endsSentence[j] ? 0.4 : 0.0) +
+            (hooks[i] ? 0.2 : 0.0);
+
+        final candidate = _scoring.createCandidate(
+          start: segments[i].start,
+          end: segments[j].end,
+          title: _title(segments[i].text),
+          // Pas encore d'analyse de l'image : valeur neutre.
+          visualInterest: 0.5,
+          audioInterest: top.average,
+          dialogueInterest: dialogue,
+          contextRelevance: context,
+          pacing: pacing,
+        );
+        result.add(_withLengthPreference(candidate, seconds, clipLength));
+
+        // Passe à la longueur visée suivante.
+        while (targetIndex < targets.length &&
+            length >= targets[targetIndex]) {
+          targetIndex++;
         }
       }
     }
@@ -112,22 +154,38 @@ class HighlightDetectionService {
     List<double> loudness,
     Duration window,
     Duration videoDuration,
+    ClipLength clipLength,
   ) {
     final result = <ClipCandidate>[];
-    if (videoDuration < minLength) return result;
+    if (videoDuration < clipLength.min) return result;
 
+    // Si la vidéo est plus courte que la longueur idéale, un seul clip.
+    final size =
+        videoDuration < clipLength.ideal ? videoDuration : clipLength.ideal;
     const step = Duration(seconds: 5);
-    for (var start = Duration.zero;
-        start + idealLength <= videoDuration;
-        start += step) {
-      final end = start + idealLength;
-      final audio = _audioInterest(loudness, window, start, end);
+
+    // Pic de volume de chaque bloc de 5 s, calculé une fois.
+    final blockCount = (videoDuration.inMilliseconds / step.inMilliseconds).ceil();
+    final blocks = [
+      for (var b = 0; b < blockCount; b++)
+        _peak(loudness, window, step * b, step * (b + 1)),
+    ];
+    final blocksPerClip = (size.inMilliseconds / step.inMilliseconds).floor();
+
+    for (var b = 0; b + blocksPerClip <= blockCount; b++) {
+      final start = step * b;
+      final end = start + size;
+      if (end > videoDuration) break;
+      final top = _Top3();
+      for (var k = b; k < b + blocksPerClip; k++) {
+        top.add(blocks[k]);
+      }
       result.add(_scoring.createCandidate(
         start: start,
         end: end,
         title: 'Moment fort à ${_clock(start)}',
         visualInterest: 0.5,
-        audioInterest: audio,
+        audioInterest: top.average,
         dialogueInterest: 0,
         contextRelevance: 0.5,
         pacing: 0.5,
@@ -138,76 +196,43 @@ class HighlightDetectionService {
 
   // --- Notation ------------------------------------------------------------
 
-  ClipCandidate _score(
-    List<TranscriptSegment> segments,
-    int first,
-    int last,
-    List<double> loudness,
-    Duration window,
+  /// Légère préférence pour les extraits proches de la longueur idéale.
+  ClipCandidate _withLengthPreference(
+    ClipCandidate c,
+    num seconds,
+    ClipLength clipLength,
   ) {
-    final start = segments[first].start;
-    final end = segments[last].end;
-    final seconds = math.max(1, (end - start).inMilliseconds / 1000);
-    final parts = segments.sublist(first, last + 1);
-    final text = parts.map((s) => s.text).join(' ');
-
-    // Réactions dans le texte, ramenées à 10 secondes.
-    final reactions = _countReactions(text);
-    final dialogue = (reactions * 10 / seconds / 2).clamp(0.0, 1.0);
-
-    // Débit : ~1 mot/s = mou, ~3,5 mots/s = très dynamique.
-    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
-    final pacing = ((words.length / seconds - 1) / 2.5).clamp(0.0, 1.0);
-
-    // Passage complet : commence après une fin de phrase, finit sur une.
-    final startsClean = first == 0 || _endsSentence(segments[first - 1].text);
-    final endsClean = _endsSentence(segments[last].text);
-    final hook = RegExp(r'[!?]').hasMatch(segments[first].text);
-    final context =
-        (startsClean ? 0.4 : 0.0) + (endsClean ? 0.4 : 0.0) + (hook ? 0.2 : 0.0);
-
-    final candidate = _scoring.createCandidate(
-      start: start,
-      end: end,
-      title: _title(segments[first].text),
-      // Pas encore d'analyse de l'image : valeur neutre.
-      visualInterest: 0.5,
-      audioInterest: _audioInterest(loudness, window, start, end),
-      dialogueInterest: dialogue,
-      contextRelevance: context,
-      pacing: pacing,
-    );
-
-    // Légère préférence pour les extraits proches de 1 min 15.
-    final gap = (seconds - idealLength.inSeconds).abs() / idealLength.inSeconds;
-    final lengthFactor = 1 - 0.15 * gap.clamp(0.0, 1.0);
-
+    final ideal = clipLength.ideal.inSeconds;
+    final gap = (seconds - ideal).abs() / ideal;
+    final factor = 1 - 0.15 * gap.clamp(0.0, 1.0);
     return ClipCandidate(
-      start: candidate.start,
-      end: candidate.end,
-      score: candidate.score * lengthFactor,
-      title: candidate.title,
-      explanation: candidate.explanation,
+      start: c.start,
+      end: c.end,
+      score: c.score * factor,
+      title: c.title,
+      explanation: c.explanation,
     );
   }
 
-  /// Moyenne des 3 fenêtres les plus fortes de l'extrait.
-  double _audioInterest(
+  /// Volume le plus fort entre [start] et [end].
+  double _peak(
     List<double> loudness,
     Duration window,
     Duration start,
     Duration end,
   ) {
     if (loudness.isEmpty || window <= Duration.zero) return 0;
-    final from = (start.inMilliseconds / window.inMilliseconds).floor();
-    final to = (end.inMilliseconds / window.inMilliseconds).ceil();
-    final slice = loudness.sublist(
-      from.clamp(0, loudness.length),
-      to.clamp(0, loudness.length),
-    );
-    if (slice.isEmpty) return 0;
-    final top = ([...slice]..sort((a, b) => b.compareTo(a))).take(3).toList();
-    return top.reduce((a, b) => a + b) / top.length;
+    final from = (start.inMilliseconds / window.inMilliseconds)
+        .floor()
+        .clamp(0, loudness.length);
+    final to = (end.inMilliseconds / window.inMilliseconds)
+        .ceil()
+        .clamp(0, loudness.length);
+    var peak = 0.0;
+    for (var k = from; k < to; k++) {
+      if (loudness[k] > peak) peak = loudness[k];
+    }
+    return peak;
   }
 
   int _countReactions(String text) {
@@ -231,4 +256,31 @@ class HighlightDetectionService {
 
   static String _clock(Duration d) =>
       '${d.inMinutes}:${d.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+}
+
+
+/// Garde les 3 plus grandes valeurs vues, pour en faire la moyenne.
+class _Top3 {
+  double a = 0, b = 0, c = 0;
+  int count = 0;
+
+  void add(double v) {
+    count++;
+    if (v > a) {
+      c = b;
+      b = a;
+      a = v;
+    } else if (v > b) {
+      c = b;
+      b = v;
+    } else if (v > c) {
+      c = v;
+    }
+  }
+
+  double get average {
+    if (count == 0) return 0;
+    final k = math.min(count, 3);
+    return (a + (k > 1 ? b : 0) + (k > 2 ? c : 0)) / k;
+  }
 }

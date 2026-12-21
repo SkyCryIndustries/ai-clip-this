@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'audio_analysis.dart';
+import 'clip_length.dart';
 import 'video_analysis.dart';
 
 /// Une vidéo importée par l'utilisateur.
@@ -29,6 +30,14 @@ class VideoProject {
 
   /// Résultat de la transcription, une fois l'analyse terminée.
   List<TranscriptSegment>? transcript;
+
+  /// Volume normalisé mesuré pendant l'analyse (une valeur par
+  /// [loudnessWindow]). Gardé pour recalculer les clips sans réécouter.
+  List<double>? loudness;
+  Duration loudnessWindow = const Duration(milliseconds: 500);
+
+  /// Longueur de clips choisie par l'utilisateur.
+  ClipLength clipLength = ClipLength.short;
 
   /// Moments forts proposés, du meilleur au moins bon.
   List<ClipCandidate>? clips;
