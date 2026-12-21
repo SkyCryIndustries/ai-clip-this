@@ -40,6 +40,10 @@ dependencies:
   flutter_whisper_ggml: ^0.2.0
   tom_media_extract: ^0.1.0
   tom_media_extract_platform: ^0.1.2
+  ffmpeg_kit_flutter_new_full: ^4.0.0
+  share_plus: ^13.3.1
+  gal: ^3.0.2
+  path_provider: ^2.1.7
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +66,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Police des sous-titres (SIL Open Font License, voir assets/fonts/OFL.txt).
+  assets:
+    - assets/fonts/Montserrat-ExtraBold.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

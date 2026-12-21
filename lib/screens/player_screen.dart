@@ -9,6 +9,7 @@ import '../models/clip_length.dart';
 import '../models/video_analysis.dart';
 import '../models/video_project.dart';
 import '../services/highlight_detection_service.dart';
+import 'export_sheet.dart';
 import '../services/project_store.dart';
 import '../services/quick_analysis_service.dart';
 import '../services/transcription_service.dart';
@@ -428,7 +429,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Touche un clip pour le regarder.',
+            'Touche un clip pour le regarder, ⇧ pour l’exporter.',
             style: TextStyle(color: Colors.white38, fontSize: 12),
           ),
           const SizedBox(height: 10),
@@ -437,6 +438,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
               rank: i + 1,
               clip: _clips[i],
               onTap: () => _playClip(_clips[i]),
+              onExport: () {
+                _controller.pause();
+                showExportSheet(context, project: _project, clip: _clips[i]);
+              },
             ),
         ],
         if (_segments.isNotEmpty) ...[
@@ -491,11 +496,13 @@ class _ClipCard extends StatelessWidget {
     required this.rank,
     required this.clip,
     required this.onTap,
+    required this.onExport,
   });
 
   final int rank;
   final ClipCandidate clip;
   final VoidCallback onTap;
+  final VoidCallback onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -567,6 +574,16 @@ class _ClipCard extends StatelessWidget {
                     ),
                     const Text('/100',
                         style: TextStyle(color: Colors.white38, fontSize: 10)),
+                    const SizedBox(height: 6),
+                    IconButton.filled(
+                      tooltip: 'Exporter pour TikTok',
+                      onPressed: onExport,
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.button,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.file_upload_outlined, size: 20),
+                    ),
                   ],
                 ),
               ],

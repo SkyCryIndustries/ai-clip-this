@@ -19,7 +19,13 @@ class ClipThisApp extends StatelessWidget {
       title: 'AI Clip This',
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: AppColors.background,
-        colorScheme: const ColorScheme.dark(primary: AppColors.primary),
+        colorScheme: const ColorScheme.dark(
+          primary: AppColors.primary,
+          secondary: AppColors.accent,
+          // Boutons sélectionnés (choix du mode, de la longueur…).
+          secondaryContainer: AppColors.heroStart,
+          onSecondaryContainer: Colors.white,
+        ),
       ),
       home: const MainShell(),
     );

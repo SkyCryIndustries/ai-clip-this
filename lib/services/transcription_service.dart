@@ -5,6 +5,7 @@ import 'package:flutter_whisper_ggml/flutter_whisper.dart';
 import '../models/audio_analysis.dart';
 import 'audio_extraction_service.dart';
 import 'loudness_meter.dart';
+import 'word_timing.dart';
 
 /// Où en est la transcription, pour l'afficher à l'écran.
 class TranscriptionProgress {
@@ -91,7 +92,11 @@ class LocalTranscriptionService implements TranscriptionService {
       await for (final window in whisper.transcribeStream(
         audioStream,
         window: const Duration(seconds: 5),
-        config: WhisperTranscribeConfig(language: language),
+        // Temps de chaque mot : sous-titres synchronisés au mot près.
+        config: WhisperTranscribeConfig(
+          language: language,
+          tokenTimestamps: true,
+        ),
       )) {
         for (final segment in window.result.segments) {
           final text = segment.text.trim();
@@ -101,6 +106,15 @@ class LocalTranscriptionService implements TranscriptionService {
             start: segment.start,
             end: segment.end,
             text: text,
+            words: timeWords(
+              text: text,
+              start: segment.start,
+              end: segment.end,
+              tokens: [
+                for (final t in segment.tokens)
+                  TimedToken(t.text, t.start, t.end),
+              ],
+            ),
           );
           segments.add(result);
           onSegment?.call(result);
