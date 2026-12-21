@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../models/audio_analysis.dart';
+import '../models/video_analysis.dart';
 import '../models/video_project.dart';
+import '../services/highlight_detection_service.dart';
 import '../services/project_store.dart';
 import '../services/transcription_service.dart';
 import '../theme/app_colors.dart';
@@ -27,6 +29,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   TranscriptionProgress? _progress;
   String? _analysisError;
   late List<TranscriptSegment> _segments;
+  late List<ClipCandidate> _clips;
+
+  /// Fin du moment fort en cours de lecture : on met en pause à ce point.
+  Duration? _clipEnd;
 
   VideoProject get _project => widget.project;
 
@@ -34,6 +40,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     _segments = [...?_project.transcript];
+    _clips = [...?_project.clips];
 
     _controller = _project.path != null
         ? VideoPlayerController.file(File(_project.path!))
@@ -41,6 +48,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             Uri.dataFromBytes(_project.bytes!, mimeType: 'video/mp4'),
           );
 
+    _controller.addListener(_stopAtClipEnd);
     _controller.initialize().then((_) {
       if (!mounted) return;
       ProjectStore.instance.setDuration(_project.id, _controller.value.duration);
@@ -51,13 +59,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  void _stopAtClipEnd() {
+    final end = _clipEnd;
+    if (end != null && _controller.value.position >= end) {
+      _clipEnd = null;
+      _controller.pause();
+    }
+  }
+
+  void _seek(Duration position) {
+    _clipEnd = null;
+    _controller.seekTo(position);
+  }
+
+  Future<void> _playClip(ClipCandidate clip) async {
+    if (!_controller.value.isInitialized) return;
+    await _controller.seekTo(clip.start);
+    _clipEnd = clip.end;
+    await _controller.play();
+  }
+
   @override
   void dispose() {
+    _controller.removeListener(_stopAtClipEnd);
     _controller.dispose();
     super.dispose();
   }
 
   void _togglePlay() {
+    _clipEnd = null;
     final value = _controller.value;
     if (value.isPlaying) {
       _controller.pause();
@@ -74,11 +104,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _isAnalyzing = true;
       _analysisError = null;
       _segments = [];
+      _clips = [];
       _progress = null;
     });
 
     try {
-      final segments = await LocalTranscriptionService().transcribe(
+      final result = await LocalTranscriptionService().transcribe(
         path: _project.path,
         bytes: _project.bytes,
         videoName: _project.name,
@@ -90,10 +121,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
           if (mounted) setState(() => _segments.add(s));
         },
       );
-      _project.transcript = segments;
+      if (mounted) {
+        setState(() => _progress =
+            const TranscriptionProgress('Recherche des moments forts…'));
+      }
+
+      final segments = result.segments;
+      final videoDuration = _controller.value.isInitialized
+          ? _controller.value.duration
+          : (segments.isEmpty ? Duration.zero : segments.last.end);
+      final clips = HighlightDetectionService().detect(
+        transcript: segments,
+        loudness: result.loudness,
+        loudnessWindow: result.loudnessWindow,
+        videoDuration: videoDuration,
+      );
+
+      _project
+        ..transcript = segments
+        ..clips = clips;
       if (!mounted) return;
       setState(() {
         _segments = [...segments];
+        _clips = clips;
         _isAnalyzing = false;
       });
     } catch (e) {
@@ -247,6 +297,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
           Text('Erreur : $_analysisError',
               style: const TextStyle(color: Colors.redAccent)),
         ],
+        if (!_isAnalyzing && _segments.isNotEmpty && _clips.isEmpty) ...[
+          const SizedBox(height: 18),
+          const Text(
+            'Aucun moment fort trouvé : la vidéo est peut-être trop courte '
+            '(il faut au moins 15 secondes).',
+            style: TextStyle(color: Colors.white54, fontSize: 13),
+          ),
+        ],
+        if (_clips.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          const Text(
+            'MOMENTS FORTS',
+            style: TextStyle(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+                color: AppColors.accent),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Touche un clip pour le regarder.',
+            style: TextStyle(color: Colors.white38, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < _clips.length; i++)
+            _ClipCard(
+              rank: i + 1,
+              clip: _clips[i],
+              onTap: () => _playClip(_clips[i]),
+            ),
+        ],
         if (_segments.isNotEmpty) ...[
           const SizedBox(height: 22),
           const Text(
@@ -266,7 +346,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: _controller.value.isInitialized
-                  ? () => _controller.seekTo(s.start)
+                  ? () => _seek(s.start)
                   : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 7),
@@ -289,6 +369,99 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
         ],
       ],
+    );
+  }
+}
+
+/// Carte d'un moment fort proposé.
+class _ClipCard extends StatelessWidget {
+  const _ClipCard({
+    required this.rank,
+    required this.clip,
+    required this.onTap,
+  });
+
+  final int rank;
+  final ClipCandidate clip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final length = clip.end - clip.start;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.heroStart,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '#$rank',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.accentLight),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        clip.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${formatDuration(clip.start)} → '
+                        '${formatDuration(clip.end)} · '
+                        '${length.inSeconds} s',
+                        style: const TextStyle(
+                            color: AppColors.accentLight, fontSize: 12),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        clip.explanation,
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  children: [
+                    Text(
+                      clip.score.round().toString(),
+                      style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.accent),
+                    ),
+                    const Text('/100',
+                        style: TextStyle(color: Colors.white38, fontSize: 10)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

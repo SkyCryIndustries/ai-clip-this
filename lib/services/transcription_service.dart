@@ -4,6 +4,7 @@ import 'package:flutter_whisper_ggml/flutter_whisper.dart';
 
 import '../models/audio_analysis.dart';
 import 'audio_extraction_service.dart';
+import 'loudness_meter.dart';
 
 /// Où en est la transcription, pour l'afficher à l'écran.
 class TranscriptionProgress {
@@ -15,8 +16,23 @@ class TranscriptionProgress {
   final double? fraction;
 }
 
+/// Ce que l'écoute de la vidéo produit.
+class TranscriptionResult {
+  const TranscriptionResult({
+    required this.segments,
+    required this.loudness,
+    required this.loudnessWindow,
+  });
+
+  final List<TranscriptSegment> segments;
+
+  /// Volume normalisé (0 à 1), une valeur par [loudnessWindow].
+  final List<double> loudness;
+  final Duration loudnessWindow;
+}
+
 abstract class TranscriptionService {
-  Future<List<TranscriptSegment>> transcribe({
+  Future<TranscriptionResult> transcribe({
     String? path,
     Uint8List? bytes,
     required String videoName,
@@ -38,7 +54,7 @@ class LocalTranscriptionService implements TranscriptionService {
       LocalAudioExtractionService();
 
   @override
-  Future<List<TranscriptSegment>> transcribe({
+  Future<TranscriptionResult> transcribe({
     String? path,
     Uint8List? bytes,
     required String videoName,
@@ -60,11 +76,14 @@ class LocalTranscriptionService implements TranscriptionService {
     try {
       onProgress?.call(const TranscriptionProgress('Écoute de la vidéo…'));
 
-      final audioStream = _audioService.extractAudio(
-        path: path,
-        bytes: bytes,
-        videoName: videoName,
-      );
+      // Le volume est mesuré au passage, sur le même flux que Whisper.
+      final meter = LoudnessMeter();
+      final audioStream = _audioService
+          .extractAudio(path: path, bytes: bytes, videoName: videoName)
+          .map((samples) {
+        meter.add(samples);
+        return samples;
+      });
 
       final List<TranscriptSegment> segments = [];
 
@@ -87,7 +106,11 @@ class LocalTranscriptionService implements TranscriptionService {
         }
       }
 
-      return segments;
+      return TranscriptionResult(
+        segments: segments,
+        loudness: LoudnessMeter.normalize(meter.finish()),
+        loudnessWindow: meter.window,
+      );
     } finally {
       await whisper.dispose();
     }

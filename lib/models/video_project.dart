@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'audio_analysis.dart';
+import 'video_analysis.dart';
 
 /// Une vidéo importée par l'utilisateur.
 ///
@@ -28,6 +29,9 @@ class VideoProject {
 
   /// Résultat de la transcription, une fois l'analyse terminée.
   List<TranscriptSegment>? transcript;
+
+  /// Moments forts proposés, du meilleur au moins bon.
+  List<ClipCandidate>? clips;
 }
 
 /// Formate une durée en `m:ss` ou `h:mm:ss`.
