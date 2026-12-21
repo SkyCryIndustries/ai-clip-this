@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Palette de l'application, reprise de l'écran d'accueil d'origine.
 class AppColors {
