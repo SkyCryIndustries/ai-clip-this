@@ -114,8 +114,7 @@ void main() {
         final args = buildExportCommand(
           input: sample!,
           output: out,
-          start: _ms(2000),
-          end: _ms(12000),
+          parts: [TimeRange(_ms(2000), _ms(12000))],
           frame: frame,
           encoder: VideoEncoder.x264,
           subtitlesFile: ass.path,
@@ -137,5 +136,45 @@ void main() {
         expect(duration, closeTo(10, 0.15));
       }, skip: skip, timeout: const Timeout(Duration(minutes: 2)));
     }
+
+    test('Compilation : 3 passages mis bout à bout, avec sous-titres', () async {
+      final dir = Directory.systemTemp.createTempSync('compil');
+      final out = Platform.environment['EXPORT_OUT'] != null
+          ? '${Platform.environment['EXPORT_OUT']}/compilation.mp4'
+          : '${dir.path}/out.mp4';
+      final parts = [
+        TimeRange(_ms(14000), _ms(17000)),
+        TimeRange(_ms(1000), _ms(4000)),
+        TimeRange(_ms(7000), _ms(9500)),
+      ];
+      final ass = File('${dir.path}/subs.ass')
+        ..writeAsStringSync(const SubtitleBuilder().buildForParts(
+          transcript: const [
+            TranscriptSegment(start: Duration(milliseconds: 14200), end: Duration(milliseconds: 16800), text: 'Premier extrait, regarde ça !'),
+            TranscriptSegment(start: Duration(milliseconds: 1200), end: Duration(milliseconds: 3800), text: 'Deuxième extrait ici.'),
+          ],
+          parts: [for (final p in parts) (start: p.start, end: p.end)],
+        ));
+      final args = buildExportCommand(
+        input: sample!,
+        output: out,
+        parts: parts,
+        frame: FrameMode.crop,
+        encoder: VideoEncoder.x264,
+        subtitlesFile: ass.path,
+        fontsDir: '${Directory.current.path}/assets/fonts',
+      );
+      final run = await Process.run('ffmpeg', ['-hide_banner', ...args]);
+      expect(run.exitCode, 0, reason: run.stderr.toString());
+      final probe = await Process.run('ffprobe', [
+        '-v', 'error', '-show_entries', 'format=duration:stream=codec_type',
+        '-of', 'default=nw=1', out,
+      ]);
+      final info = probe.stdout.toString();
+      expect(info, contains('codec_type=audio'));
+      final duration = double.parse(
+          RegExp(r'duration=([\d.]+)').firstMatch(info)!.group(1)!);
+      expect(duration, closeTo(8.5, 0.2));
+    }, skip: skip, timeout: const Timeout(Duration(minutes: 2)));
   });
 }

@@ -75,6 +75,48 @@ class SubtitleBuilder {
     return buffer.toString();
   }
 
+  /// Sous-titres d'une compilation : les mots de chaque passage sont
+  /// recalés sur le temps de la vidéo assemblée.
+  String buildForParts({
+    required List<TranscriptSegment> transcript,
+    required List<({Duration start, Duration end})> parts,
+    int width = 1080,
+    int height = 1920,
+  }) {
+    final shifted = <TranscriptSegment>[];
+    var offset = Duration.zero;
+    for (final p in parts) {
+      for (final seg in transcript) {
+        if (seg.end <= p.start || seg.start >= p.end) continue;
+        final words = seg.words.isNotEmpty ? seg.words : _spread(seg);
+        final inside = [
+          for (final w in words)
+            if (w.start >= p.start && w.end <= p.end)
+              TranscriptWord(
+                start: w.start - p.start + offset,
+                end: w.end - p.start + offset,
+                text: w.text,
+              ),
+        ];
+        if (inside.isEmpty) continue;
+        shifted.add(TranscriptSegment(
+          start: inside.first.start,
+          end: inside.last.end,
+          text: inside.map((w) => w.text).join(' '),
+          words: inside,
+        ));
+      }
+      offset += p.end - p.start;
+    }
+    return build(
+      transcript: shifted,
+      clipStart: Duration.zero,
+      clipEnd: offset,
+      width: width,
+      height: height,
+    );
+  }
+
   /// Regroupe les mots du clip en lignes courtes (temps relatifs au clip).
   List<List<TranscriptWord>> lines({
     required List<TranscriptSegment> transcript,

@@ -3,33 +3,11 @@ import 'dart:typed_data';
 
 import 'package:tom_media_extract_platform/tom_media_extract_platform.dart';
 
-import 'audio_extraction_service.dart';
 import 'loudness_meter.dart';
-import 'motion/sequential_motion.dart';
 import 'transcription_service.dart' show TranscriptionProgress;
 
-/// Résultat de l'analyse rapide : le volume et le mouvement à l'écran.
-class QuickAnalysisResult {
-  const QuickAnalysisResult({
-    required this.loudness,
-    required this.loudnessWindow,
-    required this.motion,
-    required this.motionWindow,
-  });
-
-  /// Volume normalisé (0 à 1), une valeur par [loudnessWindow].
-  final List<double> loudness;
-  final Duration loudnessWindow;
-
-  /// Quantité de mouvement normalisée (0 à 1), une valeur par
-  /// [motionWindow]. Vide si les images n'ont pas pu être lues.
-  final List<double> motion;
-  final Duration motionWindow;
-}
-
-/// Analyse rapide : pas de transcription. On écoute le volume et on compare
-/// des images successives (en très petite taille) pour repérer les
-/// mouvements brusques. Rien ne quitte l'appareil.
+/// Lecture des images par la méthode de secours (navigateur) et calculs
+/// communs sur le mouvement.
 class QuickAnalysisService {
   /// Une image par seconde suffit pour voir une chute ou un choc.
   static const motionWindow = Duration(seconds: 1);
@@ -39,64 +17,16 @@ class QuickAnalysisService {
   static const _frameWidth = 48;
 
   final PlatformMediaExtractor _extractor = PlatformMediaExtractor();
-  final LocalAudioExtractionService _audio = LocalAudioExtractionService();
-
-  Future<QuickAnalysisResult> analyze({
-    String? path,
-    Uint8List? bytes,
-    required String videoName,
-    required Duration videoDuration,
-    void Function(TranscriptionProgress progress)? onProgress,
-  }) async {
-    // 1. Le son : lu d'une traite, sans Whisper.
-    onProgress?.call(const TranscriptionProgress('Écoute du son…'));
-    final meter = LoudnessMeter();
-    var lastReport = Duration.zero;
-    await for (final samples
-        in _audio.extractAudio(path: path, bytes: bytes, videoName: videoName)) {
-      meter.add(samples);
-      if (videoDuration > Duration.zero &&
-          meter.measured - lastReport >= const Duration(seconds: 30)) {
-        lastReport = meter.measured;
-        onProgress?.call(TranscriptionProgress(
-          'Écoute du son…',
-          (meter.measured.inMilliseconds / videoDuration.inMilliseconds)
-              .clamp(0.0, 1.0),
-        ));
-      }
-    }
-    final loudness = LoudnessMeter.normalize(meter.finish());
-
-    // 2. Les images.
-    var motion = <double>[];
-    try {
-      motion = await _measureMotion(
-        path: path,
-        bytes: bytes,
-        videoName: videoName,
-        videoDuration: videoDuration,
-        onProgress: onProgress,
-      );
-    } catch (_) {
-      // Si les images ne peuvent pas être lues sur cet appareil, on garde
-      // au moins l'analyse du son.
-      motion = [];
-    }
-
-    return QuickAnalysisResult(
-      loudness: loudness,
-      loudnessWindow: meter.window,
-      motion: motion,
-      motionWindow: motionWindow,
-    );
-  }
 
   /// Nombre de lecteurs vidéo ouverts en même temps quand on va chercher
   /// les images une à une (navigateur) : chacun traite une partie de la
   /// vidéo, ce qui divise le temps sans changer les images.
   static const _parallelReaders = 4;
 
-  Future<List<double>> _measureMotion({
+  /// Méthode de secours (navigateur) : images une à une, plusieurs parties
+  /// de la vidéo en même temps. Retourne les différences brutes entre
+  /// images successives (une par seconde).
+  Future<List<double>> measureRawMotionBySeeking({
     String? path,
     Uint8List? bytes,
     required String videoName,
@@ -112,23 +42,6 @@ class QuickAnalysisService {
           'Analyse des images : ${done.clamp(0, count)} / $count s',
           (done / count).clamp(0.0, 1.0),
         ));
-      }
-    }
-
-    // 1. Android / iOS : lecture d'une traite avec FFmpeg (le plus rapide).
-    if (path != null) {
-      final frames = await readGrayFramesSequentially(
-        path: path,
-        videoDuration: videoDuration,
-        size: _frameWidth,
-        onProgress: (done, _) => report(done),
-      );
-      if (frames != null && frames.length >= 2) {
-        return normalizeMotion([
-          0,
-          for (var i = 1; i < frames.length; i++)
-            _difference(frames[i - 1], frames[i]),
-        ]);
       }
     }
 
@@ -169,7 +82,7 @@ class QuickAnalysisService {
         }(),
     ]);
 
-    return normalizeMotion(raw);
+    return raw;
   }
 
   /// RGBA → niveaux de gris (un octet par pixel).

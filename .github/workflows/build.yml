@@ -1,5 +1,5 @@
-# Compile l'app Windows (et l'APK Android) à chaque envoi sur « dev ».
-# Les fichiers sont publiés dans la release « Dernière version (dev) ».
+# Compile l'app Windows à chaque envoi sur « dev » et la publie dans la
+# release « dev-build », avec version.json pour le bouton « Mettre à jour ».
 name: Builds
 
 on:
@@ -29,21 +29,33 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release
-      - name: Zip
+      - name: Compilation
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath AI-Clip-This-Windows.zip
+        run: >
+          flutter build windows --release
+          --dart-define=BUILD_NUMBER=${{ github.run_number }}
+          --dart-define=BUILD_SHA=${{ github.sha }}
+          --dart-define=UPDATE_REPO=${{ github.repository }}
+      - name: Zip et version.json
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath AI-Clip-This-Windows.zip
+          @{ build = ${{ github.run_number }}; commit = "${{ github.sha }}" } | ConvertTo-Json | Set-Content version.json
       - uses: actions/upload-artifact@v4
         with:
           name: AI-Clip-This-Windows
-          path: AI-Clip-This-Windows.zip
-      - name: Publier dans la release
+          path: |
+            AI-Clip-This-Windows.zip
+            version.json
+      - name: Publier dans la release du projet
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-build
           name: Dernière version (dev)
           prerelease: true
           target_commitish: ${{ github.sha }}
-          body: "Compilée automatiquement depuis la branche dev (${{ github.sha }})."
-          files: AI-Clip-This-Windows.zip
+          body: "Version ${{ github.run_number }}, compilée automatiquement depuis la branche dev (${{ github.sha }})."
+          files: |
+            AI-Clip-This-Windows.zip
+            version.json
           overwrite_files: true

@@ -53,8 +53,8 @@ class WebClipExporter implements ClipExporter {
     final args = buildExportCommand(
       input: '/in',
       output: '/out.mp4',
-      start: request.clip.start,
-      end: request.clip.end,
+      parts: request.parts,
+      hasAudio: request.hasAudio,
       frame: request.frame,
       encoder: VideoEncoder.x264,
       subtitlesFile: ass == null ? null : '/subs.ass',

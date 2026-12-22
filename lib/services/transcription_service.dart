@@ -4,8 +4,6 @@ import 'package:flutter_whisper_ggml/flutter_whisper.dart';
 
 import '../models/audio_analysis.dart';
 import 'audio_chunker.dart';
-import 'audio_extraction_service.dart';
-import 'loudness_meter.dart';
 import 'vad_model.dart';
 import 'word_timing.dart';
 
@@ -19,26 +17,10 @@ class TranscriptionProgress {
   final double? fraction;
 }
 
-/// Ce que l'écoute de la vidéo produit.
-class TranscriptionResult {
-  const TranscriptionResult({
-    required this.segments,
-    required this.loudness,
-    required this.loudnessWindow,
-  });
-
-  final List<TranscriptSegment> segments;
-
-  /// Volume normalisé (0 à 1), une valeur par [loudnessWindow].
-  final List<double> loudness;
-  final Duration loudnessWindow;
-}
-
 abstract class TranscriptionService {
-  Future<TranscriptionResult> transcribe({
-    String? path,
-    Uint8List? bytes,
-    required String videoName,
+  /// [audio] : le son en 16 kHz mono, lu au fur et à mesure.
+  Future<List<TranscriptSegment>> transcribe({
+    required Stream<Float32List> audio,
     Duration? videoDuration,
     String language = 'auto',
     void Function(TranscriptionProgress progress)? onProgress,
@@ -66,14 +48,9 @@ class LocalTranscriptionService implements TranscriptionService {
   /// Détecteur de parole Silero (licence MIT, 0,9 Mo), embarqué dans l'app.
   static const vadAsset = 'assets/models/ggml-silero-v5.1.2.bin';
 
-  final LocalAudioExtractionService _audioService =
-      LocalAudioExtractionService();
-
   @override
-  Future<TranscriptionResult> transcribe({
-    String? path,
-    Uint8List? bytes,
-    required String videoName,
+  Future<List<TranscriptSegment>> transcribe({
+    required Stream<Float32List> audio,
     Duration? videoDuration,
     String language = 'auto',
     void Function(TranscriptionProgress progress)? onProgress,
@@ -92,7 +69,6 @@ class LocalTranscriptionService implements TranscriptionService {
 
     try {
       final vadPath = await resolveVadModel(vadAsset);
-      final meter = LoudnessMeter();
       final chunker = AudioChunker();
       final segments = <TranscriptSegment>[];
       var chunkStart = Duration.zero;
@@ -173,24 +149,15 @@ class LocalTranscriptionService implements TranscriptionService {
         chunkStart = offset + length;
       }
 
-      onProgress?.call(const TranscriptionProgress('Écoute de la vidéo…'));
-      await for (final samples in _audioService.extractAudio(
-        path: path,
-        bytes: bytes,
-        videoName: videoName,
-      )) {
-        meter.add(samples);
+      onProgress?.call(const TranscriptionProgress('Transcription…'));
+      await for (final samples in audio) {
         for (final block in chunker.add(samples)) {
           await run(block);
         }
       }
       await run(chunker.finish());
 
-      return TranscriptionResult(
-        segments: segments,
-        loudness: LoudnessMeter.normalize(meter.finish()),
-        loudnessWindow: meter.window,
-      );
+      return segments;
     } finally {
       await whisper.dispose();
     }

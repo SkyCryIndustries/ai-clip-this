@@ -3,6 +3,9 @@ import 'dart:typed_data';
 import 'analysis_mode.dart';
 import 'audio_analysis.dart';
 import 'clip_length.dart';
+import 'compilation.dart';
+import 'edit_style.dart';
+import '../services/video_signals.dart';
 import 'video_analysis.dart';
 
 /// Une vidéo importée par l'utilisateur.
@@ -37,8 +40,17 @@ class VideoProject {
   List<double>? loudness;
   Duration loudnessWindow = const Duration(milliseconds: 500);
 
-  /// Mouvement à l'écran (analyse rapide), une valeur par seconde.
-  List<double>? motion;
+  /// Mouvement et changements de plan (lus pendant l'analyse).
+  VideoSignals? signals;
+
+  /// Le son mesuré pendant l'analyse : vide si la vidéo est muette.
+  bool get hasAudio => loudness?.isNotEmpty ?? true;
+
+  /// Séquence ou compilation.
+  EditStyle editStyle = EditStyle.sequence;
+
+  /// Compilation proposée (montage « Compilation »).
+  CompilationPlan? compilation;
 
   /// Type d'analyse choisi, et celui qui a produit les résultats actuels.
   AnalysisMode analysisMode = AnalysisMode.quick;

@@ -69,8 +69,8 @@ class NativeClipExporter implements ClipExporter {
       final args = buildExportCommand(
         input: input,
         output: output,
-        start: request.clip.start,
-        end: request.clip.end,
+        parts: request.parts,
+        hasAudio: request.hasAudio,
         frame: request.frame,
         encoder: encoder,
         subtitlesFile: assFile?.path,

@@ -24,6 +24,9 @@ class HighlightDetectionService {
         _selection = selection ?? ClipSelectionService();
 
   final ClipScoringService _scoring;
+
+  /// Mouvement à l'écran (une valeur par seconde), s'il a été mesuré.
+  List<double> _motion = const [];
   final ClipSelectionService _selection;
 
   static const _reactionWords = [
@@ -57,9 +60,11 @@ class HighlightDetectionService {
     required List<double> loudness,
     required Duration loudnessWindow,
     required Duration videoDuration,
+    List<double> motion = const [],
     ClipLength length = ClipLength.short,
     int maxClips = 5,
   }) {
+    if (transcript.isNotEmpty) _motion = motion;
     final candidates = transcript.isEmpty
         ? _candidatesFromAudioOnly(
             loudness, loudnessWindow, videoDuration, length)
@@ -85,6 +90,7 @@ class HighlightDetectionService {
     final reactions = List<int>.filled(n + 1, 0); // sommes cumulées
     final words = List<int>.filled(n + 1, 0);
     final peaks = List<double>.filled(n, 0);
+    final moves = List<double>.filled(n, 0);
     final endsSentence = List<bool>.filled(n, false);
     final hooks = List<bool>.filled(n, false);
     final wordPattern = RegExp(r'\S+');
@@ -94,6 +100,8 @@ class HighlightDetectionService {
       reactions[k + 1] = reactions[k] + _countReactions(text);
       words[k + 1] = words[k] + wordPattern.allMatches(text).length;
       peaks[k] = _peak(loudness, window, segments[k].start, segments[k].end);
+      moves[k] = _peak(_motion, const Duration(seconds: 1), segments[k].start,
+          segments[k].end);
       endsSentence[k] = _endsSentence(text);
       hooks[k] = text.contains('!') || text.contains('?');
     }
@@ -103,9 +111,11 @@ class HighlightDetectionService {
 
     for (var i = 0; i < n; i++) {
       final top = _Top3();
+      final topMove = _Top3();
       var targetIndex = 0;
       for (var j = i; j < n && targetIndex < targets.length; j++) {
         top.add(peaks[j]);
+        topMove.add(moves[j]);
         final length = segments[j].end - segments[i].start;
         if (length > clipLength.max) break;
         if (length < targets[targetIndex]) continue;
@@ -130,8 +140,8 @@ class HighlightDetectionService {
           start: segments[i].start,
           end: segments[j].end,
           title: _title(segments[i].text),
-          // Pas encore d'analyse de l'image : valeur neutre.
-          visualInterest: 0.5,
+          // Mouvement à l'écran s'il a été mesuré, sinon valeur neutre.
+          visualInterest: _motion.isEmpty ? 0.5 : topMove.average,
           audioInterest: top.average,
           dialogueInterest: dialogue,
           contextRelevance: context,

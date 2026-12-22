@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../../models/audio_analysis.dart';
+import '../../models/compilation.dart';
 import '../../models/video_analysis.dart';
 import '../../models/video_project.dart';
 import '../export_command.dart';
@@ -10,23 +11,57 @@ import '../subtitle_builder.dart';
 import 'clip_exporter_native.dart'
     if (dart.library.js_interop) 'clip_exporter_web.dart' as platform;
 
-/// Ce qu'on veut exporter.
+/// Ce qu'on veut exporter : un clip, ou une compilation de passages.
 class ExportRequest {
-  const ExportRequest({
+  ExportRequest({
     required this.project,
-    required this.clip,
+    required this.parts,
     required this.frame,
     required this.subtitles,
-  });
+    this.isCompilation = false,
+  }) : assert(parts.isNotEmpty);
+
+  /// Un seul moment fort.
+  factory ExportRequest.clip({
+    required VideoProject project,
+    required ClipCandidate clip,
+    required FrameMode frame,
+    required bool subtitles,
+  }) =>
+      ExportRequest(
+        project: project,
+        parts: [TimeRange(clip.start, clip.end)],
+        frame: frame,
+        subtitles: subtitles,
+      );
+
+  /// Les extraits gardés d'une compilation, dans l'ordre de lecture.
+  factory ExportRequest.compilation({
+    required VideoProject project,
+    required CompilationPlan plan,
+    required FrameMode frame,
+    required bool subtitles,
+  }) =>
+      ExportRequest(
+        project: project,
+        parts: [for (final p in plan.included) TimeRange(p.start, p.end)],
+        frame: frame,
+        subtitles: subtitles,
+        isCompilation: true,
+      );
 
   final VideoProject project;
-  final ClipCandidate clip;
+  final List<TimeRange> parts;
   final FrameMode frame;
 
   /// Incruster les sous-titres (il faut une transcription).
   final bool subtitles;
+  final bool isCompilation;
 
-  Duration get length => clip.end - clip.start;
+  Duration get length => parts.fold(Duration.zero, (s, p) => s + p.length);
+
+  /// La vidéo source a-t-elle du son ? (mesuré pendant l'analyse)
+  bool get hasAudio => project.hasAudio;
 
   /// Nom du fichier exporté, sans caractères gênants.
   String get fileName {
@@ -35,19 +70,30 @@ class ExportRequest {
         .replaceAll(RegExp(r'[^\p{L}\p{N} _-]', unicode: true), '')
         .trim()
         .replaceAll(RegExp(r'\s+'), '_');
-    final at = '${clip.start.inMinutes}m'
-        '${clip.start.inSeconds.remainder(60).toString().padLeft(2, '0')}s';
-    return '${safe.isEmpty ? 'clip' : safe}_$at.mp4';
+    final start = parts.first.start;
+    final tag = isCompilation
+        ? 'compilation_${length.inMinutes}m'
+            '${length.inSeconds.remainder(60).toString().padLeft(2, '0')}s'
+        : '${start.inMinutes}m'
+            '${start.inSeconds.remainder(60).toString().padLeft(2, '0')}s';
+    return '${safe.isEmpty ? 'clip' : safe}_$tag.mp4';
   }
 
   /// Fichier de sous-titres, ou `null` sans sous-titres.
   String? buildSubtitles() {
     final transcript = project.transcript ?? const <TranscriptSegment>[];
     if (!subtitles || transcript.isEmpty) return null;
-    return const SubtitleBuilder().build(
+    const builder = SubtitleBuilder();
+    if (parts.length == 1) {
+      return builder.build(
+        transcript: transcript,
+        clipStart: parts.first.start,
+        clipEnd: parts.first.end,
+      );
+    }
+    return builder.buildForParts(
       transcript: transcript,
-      clipStart: clip.start,
-      clipEnd: clip.end,
+      parts: [for (final p in parts) (start: p.start, end: p.end)],
     );
   }
 }

@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../models/video_analysis.dart';
-import '../models/video_project.dart';
 import '../services/export/clip_exporter.dart';
 import '../services/export_command.dart';
 import '../theme/app_colors.dart';
@@ -9,8 +7,10 @@ import '../theme/app_colors.dart';
 /// Ouvre la fenêtre d'export d'un clip.
 Future<void> showExportSheet(
   BuildContext context, {
-  required VideoProject project,
-  required ClipCandidate clip,
+  required String title,
+  required String detail,
+  required bool hasTranscript,
+  required ExportRequest Function(FrameMode frame, bool subtitles) request,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -19,16 +19,29 @@ Future<void> showExportSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (_) => ExportSheet(project: project, clip: clip),
+    builder: (_) => ExportSheet(
+      title: title,
+      detail: detail,
+      hasTranscript: hasTranscript,
+      request: request,
+    ),
   );
 }
 
 /// Choix du cadrage et des sous-titres, puis export en vertical 9:16.
 class ExportSheet extends StatefulWidget {
-  const ExportSheet({super.key, required this.project, required this.clip});
+  const ExportSheet({
+    super.key,
+    required this.title,
+    required this.detail,
+    required this.hasTranscript,
+    required this.request,
+  });
 
-  final VideoProject project;
-  final ClipCandidate clip;
+  final String title;
+  final String detail;
+  final bool hasTranscript;
+  final ExportRequest Function(FrameMode frame, bool subtitles) request;
 
   @override
   State<ExportSheet> createState() => _ExportSheetState();
@@ -47,8 +60,7 @@ class _ExportSheetState extends State<ExportSheet> {
   ExportedClip? _result;
   Duration? _took;
 
-  bool get _hasTranscript =>
-      (widget.project.transcript ?? const []).isNotEmpty;
+  bool get _hasTranscript => widget.hasTranscript;
 
   @override
   void dispose() {
@@ -65,12 +77,7 @@ class _ExportSheetState extends State<ExportSheet> {
     final watch = Stopwatch()..start();
     try {
       final result = await _exporter.export(
-        ExportRequest(
-          project: widget.project,
-          clip: widget.clip,
-          frame: _frame,
-          subtitles: _subtitles && _hasTranscript,
-        ),
+        widget.request(_frame, _subtitles && _hasTranscript),
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
         },
@@ -115,7 +122,6 @@ class _ExportSheetState extends State<ExportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final clip = widget.clip;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -124,12 +130,12 @@ class _ExportSheetState extends State<ExportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Exporter pour TikTok',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            Text(widget.title,
+                style: const TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             Text(
-              '${formatDuration(clip.start)} → ${formatDuration(clip.end)} · '
-              'vertical 1080×1920',
+              widget.detail,
               style: const TextStyle(color: AppColors.accentLight, fontSize: 13),
             ),
             const SizedBox(height: 18),

@@ -35,29 +35,74 @@ enum VideoEncoder {
   final List<String> args;
 }
 
-/// Construit la commande FFmpeg qui transforme un extrait en vidéo
-/// verticale 1080×1920 prête pour TikTok, Reels et Shorts.
+/// Un passage de la vidéo source.
+class TimeRange {
+  const TimeRange(this.start, this.end);
+
+  final Duration start;
+  final Duration end;
+
+  Duration get length => end - start;
+}
+
+/// Construit la commande FFmpeg qui transforme un ou plusieurs passages en
+/// une vidéo verticale 1080×1920 prête pour TikTok, Reels et Shorts.
 ///
-/// Même commande sur Android, iOS et dans le navigateur : seuls les chemins
-/// et l'encodeur changent.
+/// Plusieurs passages (compilation) sont mis bout à bout. Chaque passage
+/// est lu directement à sa position (pas de décodage de toute la vidéo).
+/// Même commande sur Android, iOS, Windows et dans le navigateur : seuls
+/// les chemins et l'encodeur changent.
 List<String> buildExportCommand({
   required String input,
   required String output,
-  required Duration start,
-  required Duration end,
+  required List<TimeRange> parts,
   required FrameMode frame,
   required VideoEncoder encoder,
+  bool hasAudio = true,
   String? subtitlesFile,
   String? fontsDir,
   int width = 1080,
   int height = 1920,
 }) {
+  assert(parts.isNotEmpty);
   final w = width, h = height;
+
+  final inputs = <String>[
+    for (final p in parts) ...[
+      '-ss', _seconds(p.start),
+      '-t', _seconds(p.length),
+      '-i', input,
+    ],
+  ];
+
+  // Source vidéo (et son) : un seul passage, ou les passages enchaînés.
+  final String join;
+  final String videoIn;
+  String? audioOut;
+  if (parts.length == 1) {
+    join = '';
+    videoIn = '[0:v]';
+  } else {
+    final n = parts.length;
+    final pieces = StringBuffer();
+    for (var i = 0; i < n; i++) {
+      pieces.write('[$i:v]setpts=PTS-STARTPTS[v$i];');
+      if (hasAudio) pieces.write('[$i:a]asetpts=PTS-STARTPTS[a$i];');
+    }
+    final labels = [
+      for (var i = 0; i < n; i++) hasAudio ? '[v$i][a$i]' : '[v$i]',
+    ].join();
+    join = '$pieces${labels}concat=n=$n:v=1:a=${hasAudio ? 1 : 0}'
+        '[cv]${hasAudio ? '[ca]' : ''};';
+    videoIn = '[cv]';
+    if (hasAudio) audioOut = '[ca]';
+  }
+
   // Le fond est flouté en petit puis agrandi : même rendu, bien plus rapide.
   final String video = switch (frame) {
-    FrameMode.crop => '[0:v]scale=$w:$h:force_original_aspect_ratio=increase,'
+    FrameMode.crop => '${videoIn}scale=$w:$h:force_original_aspect_ratio=increase,'
         'crop=$w:$h,setsar=1[base]',
-    FrameMode.blurredBackground => '[0:v]split=2[bgsrc][fgsrc];'
+    FrameMode.blurredBackground => '${videoIn}split=2[bgsrc][fgsrc];'
         '[bgsrc]scale=${w ~/ 4}:${h ~/ 4}:force_original_aspect_ratio=increase,'
         'crop=${w ~/ 4}:${h ~/ 4},gblur=sigma=12,eq=brightness=-0.06,'
         'scale=$w:$h[bg];'
@@ -65,26 +110,22 @@ List<String> buildExportCommand({
         '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]',
   };
 
-  final String graph;
+  final String finish;
   if (subtitlesFile != null) {
     final fonts = fontsDir == null ? '' : ':fontsdir=${_quote(fontsDir)}';
-    graph = '$video;[base]ass=${_quote(subtitlesFile)}$fonts,'
-        'format=yuv420p[out]';
+    finish = '[base]ass=${_quote(subtitlesFile)}$fonts,format=yuv420p[out]';
   } else {
-    graph = '$video;[base]format=yuv420p[out]';
+    finish = '[base]format=yuv420p[out]';
   }
 
-  final seconds = (end - start).inMilliseconds / 1000;
   return [
     '-y',
-    '-ss', _seconds(start),
-    '-i', input,
-    '-t', seconds.toStringAsFixed(3),
-    '-filter_complex', graph,
+    ...inputs,
+    '-filter_complex', '$join$video;$finish',
     '-map', '[out]',
-    '-map', '0:a?',
+    if (audioOut != null) ...['-map', audioOut] else if (hasAudio) ...['-map', '0:a?'],
     ...encoder.args,
-    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',
+    if (hasAudio) ...['-c:a', 'aac', '-b:a', '192k', '-ar', '48000'],
     '-movflags', '+faststart',
     output,
   ];

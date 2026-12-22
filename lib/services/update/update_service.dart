@@ -1,0 +1,55 @@
+import 'update_service_native.dart'
+    if (dart.library.js_interop) 'update_service_web.dart' as platform;
+
+/// Une version disponible sur GitHub.
+class AvailableUpdate {
+  const AvailableUpdate({
+    required this.build,
+    required this.windowsZip,
+    required this.androidApk,
+    required this.pageUrl,
+  });
+
+  final int build;
+  final String? windowsZip;
+  final String? androidApk;
+  final String pageUrl;
+}
+
+/// Ce que la vérification a donné.
+sealed class UpdateCheck {
+  const UpdateCheck();
+}
+
+class UpToDate extends UpdateCheck {
+  const UpToDate();
+}
+
+class UpdateAvailable extends UpdateCheck {
+  const UpdateAvailable(this.update);
+  final AvailableUpdate update;
+}
+
+class UpdateUnavailable extends UpdateCheck {
+  const UpdateUnavailable(this.reason);
+  final String reason;
+}
+
+abstract class UpdateService {
+  factory UpdateService() => platform.createUpdateService();
+
+  /// `false` dans le navigateur : la version web se met à jour toute seule.
+  bool get supported;
+
+  /// Texte du bouton d'installation (« Installer et redémarrer »…).
+  String get installLabel;
+
+  Future<UpdateCheck> check();
+
+  /// Télécharge et installe. Sur Windows, l'app se ferme puis redémarre
+  /// sur la nouvelle version. [onProgress] : de 0 à 1.
+  Future<void> install(
+    AvailableUpdate update, {
+    void Function(double progress, String message)? onProgress,
+  });
+}
