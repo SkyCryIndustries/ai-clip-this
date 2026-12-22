@@ -70,6 +70,8 @@ flutter:
   # Police des sous-titres (SIL Open Font License, voir assets/fonts/OFL.txt).
   assets:
     - assets/fonts/Montserrat-ExtraBold.ttf
+    # Détecteur de parole Silero VAD (licence MIT) pour sauter les silences.
+    - assets/models/ggml-silero-v5.1.2.bin
 
   # To add assets to your application, add an assets section, like this:
   # assets:

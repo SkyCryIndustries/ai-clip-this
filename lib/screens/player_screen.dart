@@ -146,6 +146,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
           path: _project.path,
           bytes: _project.bytes,
           videoName: _project.name,
+          videoDuration: _controller.value.isInitialized
+              ? _controller.value.duration
+              : null,
           onProgress: report,
           // Les phrases s'affichent au fur et à mesure.
           onSegment: (s) {
