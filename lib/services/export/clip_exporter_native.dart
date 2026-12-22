@@ -18,7 +18,9 @@ class NativeClipExporter implements ClipExporter {
   bool _cancelled = false;
 
   @override
-  String get saveLabel => 'Enregistrer dans la galerie';
+  String get saveLabel => Platform.isWindows
+      ? 'Enregistrer dans Vidéos'
+      : 'Enregistrer dans la galerie';
 
   @override
   Future<ExportedClip> export(
@@ -57,7 +59,9 @@ class NativeClipExporter implements ClipExporter {
         ? [VideoEncoder.appleHardware, VideoEncoder.openH264]
         : Platform.isAndroid
             ? [VideoEncoder.androidHardware, VideoEncoder.openH264]
-            : [VideoEncoder.openH264];
+            : Platform.isWindows
+                ? [VideoEncoder.windowsHardware, VideoEncoder.openH264]
+                : [VideoEncoder.openH264];
 
     String? lastError;
     for (final encoder in encoders) {
@@ -120,6 +124,17 @@ class NativeClipExporter implements ClipExporter {
 
   @override
   Future<void> save(ExportedClip clip) async {
+    if (Platform.isWindows) {
+      // Dossier Vidéos\AI Clip This, puis ouverture de l'Explorateur sur
+      // le fichier.
+      final home = Platform.environment['USERPROFILE'] ?? '';
+      final dir = Directory('$home\\Videos\\AI Clip This')
+        ..createSync(recursive: true);
+      final target = '${dir.path}\\${clip.fileName}';
+      await File(clip.path!).copy(target);
+      await Process.start('explorer.exe', ['/select,$target']);
+      return;
+    }
     // Gal demande l'autorisation lui-même si l'appareil en a besoin.
     await Gal.putVideo(clip.path!, album: 'AI Clip This');
   }

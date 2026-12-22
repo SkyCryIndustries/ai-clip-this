@@ -1,0 +1,49 @@
+# Compile l'app Windows (et l'APK Android) à chaque envoi sur « dev ».
+# Les fichiers sont publiés dans la release « Dernière version (dev) ».
+name: Builds
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath AI-Clip-This-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Clip-This-Windows
+          path: AI-Clip-This-Windows.zip
+      - name: Publier dans la release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-build
+          name: Dernière version (dev)
+          prerelease: true
+          target_commitish: ${{ github.sha }}
+          body: "Compilée automatiquement depuis la branche dev (${{ github.sha }})."
+          files: AI-Clip-This-Windows.zip
+          overwrite_files: true

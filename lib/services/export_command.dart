@@ -21,6 +21,9 @@ enum VideoEncoder {
   /// Logiciel, disponible partout dans FFmpegKit.
   openH264(['-c:v', 'libopenh264', '-b:v', '12M', '-allow_skip_frames', '0']),
 
+  /// Carte graphique sous Windows (Media Foundation). Repli : [openH264].
+  windowsHardware(['-c:v', 'h264_mf', '-b:v', '12M', '-rate_control', 'cbr']),
+
   /// Puce matérielle Apple (iPhone, iPad, Mac).
   appleHardware(['-c:v', 'h264_videotoolbox', '-b:v', '12M']),
 
