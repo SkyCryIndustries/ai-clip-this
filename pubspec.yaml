@@ -37,7 +37,12 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   file_picker: ^13.6.3
-  flutter_whisper_ggml: ^0.2.0
+  # Version GitHub (même code que 0.2.0) : le paquet publié sur pub.dev
+  # n'inclut pas le moteur Android ; celle-ci le compile avec le NDK.
+  flutter_whisper_ggml:
+    git:
+      url: https://github.com/klsruan/flutter_whisper_ggml
+      ref: 1973d1b06c692c2dc8a715c198923ab1a56379d5
   tom_media_extract: ^0.1.0
   tom_media_extract_platform: ^0.1.2
   ffmpeg_kit_flutter_new_full: ^4.0.0
