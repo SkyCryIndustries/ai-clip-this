@@ -19,6 +19,20 @@ class _NativeUpdateService implements UpdateService {
       : 'Télécharger la nouvelle version';
 
   @override
+  Future<String?> lastUpdateProblem() async {
+    if (!Platform.isWindows) return null;
+    try {
+      final temp = await getTemporaryDirectory();
+      final log = File('${temp.path}\\ai_clip_this_update\\update.log');
+      if (!log.existsSync()) return null;
+      final text = await log.readAsString();
+      return text.contains('ECHEC') ? text.trim() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<UpdateCheck> check() async {
     final client = HttpClient()..userAgent = 'AI-Clip-This';
     try {
@@ -94,28 +108,41 @@ class _NativeUpdateService implements UpdateService {
       throw Exception('Décompression impossible : ${expand.stderr}');
     }
 
-    // 3. Un petit script attend la fermeture de l'app, remplace ses
-    //    fichiers, puis la relance.
-    // Apostrophes doublées : chemins sûrs dans le script PowerShell.
-    String q(String path) => path.replaceAll("'", "''");
-    final exe = q(Platform.resolvedExecutable);
-    final installDir = q(File(Platform.resolvedExecutable).parent.path);
-    final script = File('${work.path}\\install.ps1');
-    script.writeAsStringSync('''
-\$ErrorActionPreference = 'Stop'
-Wait-Process -Id $pid -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 500
-Copy-Item -Path '${q(unpacked.path)}\\*' -Destination '$installDir' -Recurse -Force
-Start-Process -FilePath '$exe'
-Remove-Item -LiteralPath '${q(zip.path)}' -Force -ErrorAction SilentlyContinue
-''');
+    // 3. Un petit script (cmd, présent sur tous les Windows) attend la
+    //    fermeture de l'app, remplace ses fichiers, puis la relance. Il
+    //    écrit ce qu'il fait dans update.log.
+    final exe = Platform.resolvedExecutable;
+    final installDir = File(exe).parent.path;
+    final log = '${work.path}\\update.log';
+    final script = File('${work.path}\\install.cmd');
+    script.writeAsStringSync([
+      '@echo off',
+      'chcp 65001 >nul',
+      'echo Début : %date% %time% > "$log"',
+      ':attente',
+      'tasklist /FI "PID eq $pid" 2>nul | find "$pid" >nul && '
+          '(ping -n 2 127.0.0.1 >nul & goto attente)',
+      'ping -n 2 127.0.0.1 >nul',
+      'robocopy "${unpacked.path}" "$installDir" /E /R:10 /W:1 '
+          '/NFL /NDL /NJH /NP >> "$log" 2>&1',
+      'set RC=%ERRORLEVEL%',
+      'echo robocopy : %RC% >> "$log"',
+      'if %RC% GEQ 8 (echo ECHEC >> "$log") else (echo OK >> "$log" '
+          '& del /q "${zip.path}")',
+      'start "" "$exe"',
+      '',
+    ].join('\r\n'));
+
     onProgress?.call(1, 'Redémarrage…');
+    // « start » ouvre une console à part, indépendante de l'app : le script
+    // continue après la fermeture de l'app.
     await Process.start(
-      'powershell',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-        '-File', script.path],
+      'cmd.exe',
+      ['/c', 'start', 'AI Clip This - mise a jour', '/min', 'cmd.exe', '/c',
+        script.path],
       mode: ProcessStartMode.detached,
     );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     exit(0);
   }
 

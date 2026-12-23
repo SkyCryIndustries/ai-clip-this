@@ -20,6 +20,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   double? _installProgress;
   String? _installMessage;
   String? _installError;
+  String? _lastProblem;
+
+  @override
+  void initState() {
+    super.initState();
+    _updates.lastUpdateProblem().then((p) {
+      if (mounted && p != null) setState(() => _lastProblem = p);
+    });
+  }
 
   Future<void> _check() async {
     setState(() {
@@ -124,6 +133,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_lastProblem != null) ...[
+          const Text(
+            'La dernière mise à jour n’a pas pu remplacer les fichiers. '
+            'Ferme les autres fenêtres d’AI Clip This et réessaie.',
+            style: TextStyle(color: Colors.orangeAccent, fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+        ],
         if (result is UpToDate)
           const Text('Tu as la dernière version.',
               style: TextStyle(color: Colors.greenAccent, fontSize: 13)),

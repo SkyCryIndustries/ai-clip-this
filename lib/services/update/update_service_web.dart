@@ -10,6 +10,9 @@ class _WebUpdateService implements UpdateService {
   String get installLabel => '';
 
   @override
+  Future<String?> lastUpdateProblem() async => null;
+
+  @override
   Future<UpdateCheck> check() async =>
       const UpdateUnavailable('La version web est toujours à jour.');
 

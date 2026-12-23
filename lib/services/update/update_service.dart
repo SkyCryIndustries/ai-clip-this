@@ -46,6 +46,9 @@ abstract class UpdateService {
 
   Future<UpdateCheck> check();
 
+  /// Journal de la dernière mise à jour si elle a échoué, sinon `null`.
+  Future<String?> lastUpdateProblem();
+
   /// Télécharge et installe. Sur Windows, l'app se ferme puis redémarre
   /// sur la nouvelle version. [onProgress] : de 0 à 1.
   Future<void> install(
