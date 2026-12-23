@@ -22,9 +22,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _installError;
   String? _lastProblem;
 
+  void _onPending() {
+    final update = pendingUpdate.value;
+    if (update != null && mounted) {
+      setState(() => _result = UpdateAvailable(update));
+    }
+  }
+
+  @override
+  void dispose() {
+    pendingUpdate.removeListener(_onPending);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    pendingUpdate.addListener(_onPending);
+    _onPending();
     _updates.lastUpdateProblem().then((p) {
       if (mounted && p != null) setState(() => _lastProblem = p);
     });

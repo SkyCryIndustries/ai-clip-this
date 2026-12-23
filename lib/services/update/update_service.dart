@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import 'update_service_native.dart'
     if (dart.library.js_interop) 'update_service_web.dart' as platform;
 
@@ -34,6 +36,10 @@ class UpdateUnavailable extends UpdateCheck {
   const UpdateUnavailable(this.reason);
   final String reason;
 }
+
+/// Mise à jour trouvée au démarrage : l'écran Paramètres l'affiche tout
+/// de suite, sans revérifier.
+final ValueNotifier<AvailableUpdate?> pendingUpdate = ValueNotifier(null);
 
 abstract class UpdateService {
   factory UpdateService() => platform.createUpdateService();

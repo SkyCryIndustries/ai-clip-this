@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/home_screen.dart';
 import 'screens/projects_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/update/update_service.dart';
 import 'theme/app_colors.dart';
 
 void main() {
@@ -44,6 +45,45 @@ class _MainShellState extends State<MainShell> {
   int _index = 0;
 
   void _select(int index) => setState(() => _index = index);
+
+  @override
+  void initState() {
+    super.initState();
+    // Vérifie discrètement s'il y a une nouvelle version, quelques
+    // secondes après le démarrage.
+    if (UpdateService().supported) {
+      Future<void>.delayed(const Duration(seconds: 3), _checkForUpdate);
+    }
+  }
+
+  Future<void> _checkForUpdate() async {
+    final updates = UpdateService();
+    final result = await updates.check();
+    if (!mounted || result is! UpdateAvailable) return;
+    pendingUpdate.value = result.update;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showMaterialBanner(MaterialBanner(
+      backgroundColor: AppColors.heroStart,
+      leading: const Icon(Icons.system_update_alt, color: AppColors.accentLight),
+      content: Text(
+        'Nouvelle version disponible (version ${result.update.build}).',
+        style: const TextStyle(color: Colors.white),
+      ),
+      actions: [
+        TextButton(
+          onPressed: messenger.hideCurrentMaterialBanner,
+          child: const Text('Plus tard'),
+        ),
+        FilledButton(
+          onPressed: () {
+            messenger.hideCurrentMaterialBanner();
+            _select(2); // Paramètres
+          },
+          child: const Text('Mettre à jour'),
+        ),
+      ],
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
