@@ -3,10 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/home_screen.dart';
 import 'screens/projects_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/project_store.dart';
 import 'services/update/update_service.dart';
 import 'theme/app_colors.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Les projets sauvegardés sont là dès l'ouverture.
+  await ProjectStore.instance.load();
   runApp(const ClipThisApp());
 }
 

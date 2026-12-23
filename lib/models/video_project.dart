@@ -21,12 +21,13 @@ class VideoProject {
     this.path,
     this.bytes,
     this.duration,
-  }) : assert(path != null || bytes != null);
+  });
 
   final String id;
   final String name;
   final DateTime importedAt;
-  final String? path;
+  /// Peut changer si l'utilisateur doit retrouver une vidéo déplacée.
+  String? path;
   final Uint8List? bytes;
 
   /// Connue une fois la vidéo ouverte dans le lecteur.

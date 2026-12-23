@@ -1,9 +1,35 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/video_project.dart';
 import '../services/project_store.dart';
 import '../services/video_import_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/project_tile.dart';
+
+/// Demande confirmation : l'analyse du projet sera perdue.
+Future<void> _confirmDelete(BuildContext context, VideoProject project) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Supprimer ce projet ?'),
+      content: Text(
+        '« ${project.name} » et son analyse seront supprimés. '
+        'Ta vidéo d’origine et tes clips exportés ne sont pas touchés.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Supprimer'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) await ProjectStore.instance.remove(project.id);
+}
 
 /// Onglet « Projets » : toutes les vidéos importées.
 class ProjectsScreen extends StatelessWidget {
@@ -38,6 +64,14 @@ class ProjectsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            if (!store.persistent) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Version web : les projets ne sont pas gardés après la '
+                'fermeture de la page. L’app Windows et Android les garde.',
+                style: TextStyle(color: Colors.white38, fontSize: 12),
+              ),
+            ],
             const SizedBox(height: 18),
             Expanded(
               child: ListenableBuilder(
@@ -72,7 +106,7 @@ class ProjectsScreen extends StatelessWidget {
                         const Divider(color: Colors.white10, height: 1),
                     itemBuilder: (context, i) => ProjectTile(
                       project: projects[i],
-                      onDelete: () => store.remove(projects[i].id),
+                      onDelete: () => _confirmDelete(context, projects[i]),
                     ),
                   );
                 },

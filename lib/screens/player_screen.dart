@@ -17,6 +17,8 @@ import '../services/highlight_detection_service.dart';
 import '../services/video_signals.dart';
 import 'export_sheet.dart';
 import '../services/project_store.dart';
+import '../services/storage/project_storage.dart';
+import '../services/video_import_service.dart';
 import '../services/quick_analysis_service.dart';
 import '../services/transcription_service.dart';
 import '../theme/app_colors.dart';
@@ -34,6 +36,9 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   late final VideoPlayerController _controller;
   String? _playerError;
+
+  /// Le fichier vidéo n'est plus là où il était.
+  bool _videoMissing = false;
 
   bool _isAnalyzing = false;
   TranscriptionProgress? _progress;
@@ -55,6 +60,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _segments = [...?_project.transcript];
     _clips = [...?_project.clips];
 
+    if (!ProjectStore.instance.videoExists(_project) && _project.bytes == null) {
+      _videoMissing = true;
+    }
     _controller = _project.path != null
         ? VideoPlayerController.file(File(_project.path!))
         : VideoPlayerController.networkUrl(
@@ -152,6 +160,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ..loudnessWindow = result.loudnessWindow
         ..signals = result.signals
         ..analyzedWith = mode;
+      ProjectStore.instance.changed(_project);
 
       report(const TranscriptionProgress('Recherche des moments forts…'));
       _recompute();
@@ -220,11 +229,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _setClipLength(ClipLength length) {
     _project.clipLength = length;
     setState(_recompute);
+    ProjectStore.instance.changed(_project);
   }
 
   void _setEditStyle(EditStyle style) {
     _project.editStyle = style;
     setState(_recompute);
+    ProjectStore.instance.changed(_project);
+  }
+
+  /// La vidéo a été déplacée ou supprimée : l'utilisateur la retrouve,
+  /// l'analyse est gardée.
+  Future<void> _relinkVideo() async {
+    final picked = await VideoImportService().pickVideo();
+    if (picked == null || !mounted) return;
+    _project.path = await ProjectStorage().keepVideo(picked.path!, _project.id);
+    ProjectStore.instance.changed(_project);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+      builder: (_) => PlayerScreen(project: _project),
+    ));
   }
 
   /// Lit un extrait de la compilation puis s'arrête.
@@ -271,6 +295,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Widget _buildVideo() {
+    if (_videoMissing) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.find_in_page_outlined,
+                size: 48, color: Colors.white54),
+            const SizedBox(height: 12),
+            const Text(
+              'Vidéo introuvable : elle a peut-être été déplacée ou '
+              'supprimée. L’analyse est gardée.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: _relinkVideo,
+              icon: const Icon(Icons.folder_open),
+              label: const Text('Retrouver la vidéo'),
+            ),
+          ],
+        ),
+      );
+    }
     if (_playerError != null) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -407,7 +456,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _PartTile(
           index: i + 1,
           part: plan.parts[i],
-          onToggle: (v) => setState(() => plan.parts[i].included = v),
+          onToggle: (v) {
+            setState(() => plan.parts[i].included = v);
+            ProjectStore.instance.changed(_project);
+          },
           onPlay: () => _playPart(plan.parts[i]),
         ),
     ];
@@ -433,7 +485,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
             showSelectedIcon: false,
             onSelectionChanged: _isAnalyzing
                 ? null
-                : (s) => setState(() => _project.analysisMode = s.first),
+                : (s) {
+                setState(() => _project.analysisMode = s.first);
+                ProjectStore.instance.changed(_project);
+              },
           ),
         ),
         const SizedBox(height: 6),

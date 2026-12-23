@@ -32,7 +32,7 @@ Future<void> importAndOpenVideo(BuildContext context) async {
   try {
     final project = await VideoImportService().pickVideo();
     if (project == null) return;
-    ProjectStore.instance.add(project);
+    await ProjectStore.instance.add(project);
     if (!context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => PlayerScreen(project: project)),
