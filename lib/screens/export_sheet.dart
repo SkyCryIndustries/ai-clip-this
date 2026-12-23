@@ -53,6 +53,11 @@ class _ExportSheetState extends State<ExportSheet> {
   final ClipExporter _exporter = ClipExporter();
 
   FrameMode _frame = FrameMode.blurredBackground;
+
+  /// Nom de la vidéo, modifiable.
+  late final TextEditingController _name = TextEditingController(
+    text: widget.request(_frame, false).defaultName,
+  );
   late bool _subtitles = _hasTranscript;
   _Stage _stage = _Stage.options;
   double _progress = 0;
@@ -64,6 +69,7 @@ class _ExportSheetState extends State<ExportSheet> {
 
   @override
   void dispose() {
+    _name.dispose();
     if (_stage == _Stage.exporting) _exporter.cancel();
     super.dispose();
   }
@@ -77,7 +83,8 @@ class _ExportSheetState extends State<ExportSheet> {
     final watch = Stopwatch()..start();
     try {
       final result = await _exporter.export(
-        widget.request(_frame, _subtitles && _hasTranscript),
+        widget.request(_frame, _subtitles && _hasTranscript)
+          ..customName = _name.text,
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
         },
@@ -151,6 +158,16 @@ class _ExportSheetState extends State<ExportSheet> {
   }
 
   List<Widget> _options() => [
+        TextField(
+          controller: _name,
+          decoration: const InputDecoration(
+            labelText: 'Nom de la vidéo',
+            suffixText: '.mp4',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 16),
         const Text('Cadrage',
             style: TextStyle(color: Colors.white70, fontSize: 13)),
         const SizedBox(height: 8),

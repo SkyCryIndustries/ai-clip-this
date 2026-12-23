@@ -1,5 +1,12 @@
-# Compile l'app Windows à chaque envoi sur « dev » et la publie dans la
-# release « dev-build », avec version.json pour le bouton « Mettre à jour ».
+# Compile l'app Windows et l'app Android à chaque envoi sur « dev », puis
+# les publie dans la release « dev-build », avec version.json pour le bouton
+# « Vérifier les mises à jour ».
+#
+# Android a besoin de la clé de signature, rangée dans les secrets du dépôt
+# (Settings > Secrets and variables > Actions) :
+#   ANDROID_KEYSTORE_BASE64  le fichier .jks encodé en base64
+#   ANDROID_KEY_PASSWORD     son mot de passe
+# Sans ces secrets, seule la version Windows est publiée.
 name: Builds
 
 on:
@@ -33,29 +40,88 @@ jobs:
         shell: pwsh
         run: >
           flutter build windows --release
+          --build-number=${{ github.run_number }}
           --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --dart-define=BUILD_SHA=${{ github.sha }}
           --dart-define=UPDATE_REPO=${{ github.repository }}
-      - name: Zip et version.json
+      - name: Zip
         shell: pwsh
-        run: |
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath AI-Clip-This-Windows.zip
-          @{ build = ${{ github.run_number }}; commit = "${{ github.sha }}" } | ConvertTo-Json | Set-Content version.json
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath AI-Clip-This-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: AI-Clip-This-Windows
-          path: |
-            AI-Clip-This-Windows.zip
-            version.json
-      - name: Publier dans la release du projet
-        uses: softprops/action-gh-release@v2
+          name: windows
+          path: AI-Clip-This-Windows.zip
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-java@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        if: env.HAS_KEY == 'true'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Clé de signature (depuis les secrets)
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p android/app/signing
+          echo "$KEYSTORE" | base64 --decode > android/app/signing/aiclipthis.jks
+          {
+            echo "storeFile=signing/aiclipthis.jks"
+            echo "storePassword=$PASSWORD"
+            echo "keyAlias=aiclipthis"
+            echo "keyPassword=$PASSWORD"
+          } > android/app/signing/key.properties
+      - name: Compilation
+        if: env.HAS_KEY == 'true'
+        run: >
+          flutter build apk --release --target-platform android-arm64
+          --split-per-abi
+          --build-number=${{ github.run_number }}
+          --dart-define=BUILD_NUMBER=${{ github.run_number }}
+          --dart-define=BUILD_SHA=${{ github.sha }}
+          --dart-define=UPDATE_REPO=${{ github.repository }}
+      - name: Renommer
+        if: env.HAS_KEY == 'true'
+        run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk AI-Clip-This-Android.apk
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          name: android
+          path: AI-Clip-This-Android.apk
+
+  publish:
+    needs: [windows, android]
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: version.json
+        run: |
+          echo '{"build": ${{ github.run_number }}, "commit": "${{ github.sha }}"}' > out/version.json
+          ls -la out
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-build
           name: Dernière version (dev)
           prerelease: true
           target_commitish: ${{ github.sha }}
           body: "Version ${{ github.run_number }}, compilée automatiquement depuis la branche dev (${{ github.sha }})."
-          files: |
-            AI-Clip-This-Windows.zip
-            version.json
+          files: out/*
           overwrite_files: true

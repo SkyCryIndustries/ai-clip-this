@@ -63,20 +63,26 @@ class ExportRequest {
   /// La vidéo source a-t-elle du son ? (mesuré pendant l'analyse)
   bool get hasAudio => project.hasAudio;
 
-  /// Nom du fichier exporté, sans caractères gênants.
-  String get fileName {
+  /// Nom choisi par l'utilisateur (sans extension), ou `null`.
+  String? customName;
+
+  /// Nom proposé par défaut (sans extension).
+  String get defaultName {
     final base = project.name.replaceAll(RegExp(r'\.[^.]+$'), '');
-    final safe = base
-        .replaceAll(RegExp(r'[^\p{L}\p{N} _-]', unicode: true), '')
-        .trim()
-        .replaceAll(RegExp(r'\s+'), '_');
+    final safe = cleanFileName(base).replaceAll(' ', '_');
     final start = parts.first.start;
     final tag = isCompilation
         ? 'compilation_${length.inMinutes}m'
             '${length.inSeconds.remainder(60).toString().padLeft(2, '0')}s'
         : '${start.inMinutes}m'
             '${start.inSeconds.remainder(60).toString().padLeft(2, '0')}s';
-    return '${safe.isEmpty ? 'clip' : safe}_$tag.mp4';
+    return '${safe.isEmpty ? 'clip' : safe}_$tag';
+  }
+
+  /// Nom du fichier exporté, sans caractères gênants.
+  String get fileName {
+    final chosen = cleanFileName(customName ?? '');
+    return '${chosen.isEmpty ? defaultName : chosen}.mp4';
   }
 
   /// Fichier de sous-titres, ou `null` sans sous-titres.
@@ -140,3 +146,11 @@ Future<Uint8List> loadSubtitleFont() async {
 class ExportCancelled implements Exception {
   const ExportCancelled();
 }
+
+/// Garde un nom de fichier valide partout (Windows, Android, web) : lettres
+/// de toutes les langues, chiffres, espaces, tirets et soulignés.
+String cleanFileName(String name) => name
+    .replaceAll(RegExp(r'\.mp4$', caseSensitive: false), '')
+    .replaceAll(RegExp(r'[^\p{L}\p{N} _-]', unicode: true), '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_clip_this/models/audio_analysis.dart';
+import 'package:ai_clip_this/services/export/clip_exporter.dart' show cleanFileName;
 import 'package:ai_clip_this/services/export_command.dart';
 import 'package:ai_clip_this/services/subtitle_builder.dart';
 import 'package:ai_clip_this/services/word_timing.dart';
@@ -10,6 +11,11 @@ import 'package:ai_clip_this/services/word_timing.dart';
 Duration _ms(int ms) => Duration(milliseconds: ms);
 
 void main() {
+  test('nom de fichier choisi : caractères gênants retirés', () {
+    expect(cleanFileName('Mes  fails : épisode #3 !.mp4'), 'Mes fails épisode 3');
+    expect(cleanFileName('   '), '');
+  });
+
   group('timeWords', () {
     test('utilise les temps des tokens et le texte de la phrase', () {
       final words = timeWords(
