@@ -159,6 +159,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ..loudness = result.loudness
         ..loudnessWindow = result.loudnessWindow
         ..signals = result.signals
+        ..events = result.events
         ..analyzedWith = mode;
       ProjectStore.instance.changed(_project);
 
@@ -187,16 +188,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final signals = _project.signals ?? VideoSignals.empty;
     final videoDuration = _controller.value.isInitialized
         ? _controller.value.duration
-        : (segments.isEmpty ? Duration.zero : segments.last.end);
+        : (_project.duration ??
+            (segments.isEmpty ? Duration.zero : segments.last.end));
+    // Rires et réactions en priorité, plutôt que le simple volume.
+    final sound = _project.scoringSound;
+    final soundWindow = _project.scoringSoundWindow;
 
     if (_project.editStyle == EditStyle.compilation) {
       _project.compilation = const CompilationPlanner().plan(
         signals: signals,
-        loudness: _project.loudness ?? const [],
-        loudnessWindow: _project.loudnessWindow,
+        loudness: sound,
+        loudnessWindow: soundWindow,
         videoDuration: videoDuration,
         transcript: segments,
         length: _project.clipLength,
+        events: _project.events,
       );
       _clips = [];
       _project.clips = [];
@@ -206,17 +212,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final detector = HighlightDetectionService();
     _clips = segments.isEmpty
         ? detector.detectQuick(
-            loudness: _project.loudness ?? const [],
-            loudnessWindow: _project.loudnessWindow,
+            loudness: sound,
+            loudnessWindow: soundWindow,
             motion: signals.motion,
             motionWindow: QuickAnalysisService.motionWindow,
             videoDuration: videoDuration,
             length: _project.clipLength,
+            events: _project.events,
           )
         : detector.detect(
             transcript: segments,
-            loudness: _project.loudness ?? const [],
-            loudnessWindow: _project.loudnessWindow,
+            loudness: sound,
+            loudnessWindow: soundWindow,
             motion: signals.motion,
             videoDuration: videoDuration,
             length: _project.clipLength,

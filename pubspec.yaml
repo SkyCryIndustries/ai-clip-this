@@ -52,6 +52,7 @@ dependencies:
   video_player_win: ^3.3.2
   url_launcher: ^6.3.3
   open_filex: ^5.0.0
+  flutter_litert: ^4.5.0
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +81,9 @@ flutter:
     - assets/fonts/Montserrat-ExtraBold.ttf
     # Détecteur de parole Silero VAD (licence MIT) pour sauter les silences.
     - assets/models/ggml-silero-v5.1.2.bin
+    # Reconnaissance des sons (rires, applaudissements…) : YAMNet, Google,
+    # licence Apache 2.0.
+    - assets/models/yamnet.tflite
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -5,6 +5,7 @@ import 'audio_analysis.dart';
 import 'clip_length.dart';
 import 'compilation.dart';
 import 'edit_style.dart';
+import '../services/sound/audio_events.dart';
 import '../services/video_signals.dart';
 import 'video_analysis.dart';
 
@@ -40,6 +41,18 @@ class VideoProject {
   /// [loudnessWindow]). Gardé pour recalculer les clips sans réécouter.
   List<double>? loudness;
   Duration loudnessWindow = const Duration(milliseconds: 500);
+
+  /// Sons reconnus pendant l'analyse (rires, applaudissements…).
+  AudioEvents? events;
+
+  /// Son « intéressant » pour la notation : rires et réactions en priorité
+  /// si les sons ont été reconnus, sinon le volume.
+  List<double> get scoringSound =>
+      events?.highlightSound(loudness ?? const [], loudnessWindow) ??
+      loudness ??
+      const [];
+
+  Duration get scoringSoundWindow => events?.window ?? loudnessWindow;
 
   /// Mouvement et changements de plan (lus pendant l'analyse).
   VideoSignals? signals;

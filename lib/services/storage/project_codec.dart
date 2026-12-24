@@ -5,6 +5,7 @@ import '../../models/compilation.dart';
 import '../../models/edit_style.dart';
 import '../../models/video_analysis.dart';
 import '../../models/video_project.dart';
+import '../sound/audio_events.dart';
 import '../video_signals.dart';
 
 /// Version du format de sauvegarde. À augmenter si le format change, pour
@@ -31,6 +32,16 @@ Map<String, dynamic> encodeProject(VideoProject p) => {
               'motion': _round(p.signals!.motion),
               'cuts': [for (final c in p.signals!.cuts) c.inMilliseconds],
               'precise': p.signals!.preciseCuts,
+            },
+      'events': p.events == null
+          ? null
+          : {
+              'windowMs': p.events!.window.inMilliseconds,
+              'laughter': _round(p.events!.laughter),
+              'applause': _round(p.events!.applause),
+              'scream': _round(p.events!.scream),
+              'impact': _round(p.events!.impact),
+              'speech': _round(p.events!.speech),
             },
       'transcript': p.transcript == null
           ? null
@@ -107,6 +118,18 @@ VideoProject? decodeProject(Map<String, dynamic> j) {
         motion: doubles(signals['motion']),
         cuts: [for (final c in signals['cuts'] as List) ms(c)],
         preciseCuts: signals['precise'] as bool? ?? false,
+      );
+    }
+
+    final events = j['events'] as Map<String, dynamic>?;
+    if (events != null) {
+      p.events = AudioEvents(
+        window: ms(events['windowMs']),
+        laughter: doubles(events['laughter']),
+        applause: doubles(events['applause']),
+        scream: doubles(events['scream']),
+        impact: doubles(events['impact']),
+        speech: doubles(events['speech']),
       );
     }
 

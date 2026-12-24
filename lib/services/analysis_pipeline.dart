@@ -6,6 +6,8 @@ import 'audio_extraction_service.dart';
 import 'loudness_meter.dart';
 import 'media_pass/media_pass.dart';
 import 'quick_analysis_service.dart';
+import 'sound/audio_events.dart';
+import 'sound/sound_classifier.dart';
 import 'transcription_service.dart';
 import 'video_signals.dart';
 
@@ -32,7 +34,11 @@ class AnalysisOutput {
     required this.loudnessWindow,
     required this.signals,
     required this.timings,
+    this.events,
   });
+
+  /// Sons reconnus (rires…). `null` si indisponible (navigateur).
+  final AudioEvents? events;
 
   /// `null` en analyse rapide.
   final List<TranscriptSegment>? transcript;
@@ -108,11 +114,15 @@ Future<AnalysisOutput> runAnalysis({
           .extractAudio(path: path, bytes: bytes, videoName: videoName);
     }
 
+    // Reconnaissance des sons (rires, applaudissements…), sur le même flux.
+    final classifier = await SoundClassifier.create();
+
     List<TranscriptSegment>? transcript;
     if (mode == AnalysisMode.quick) {
-      onProgress?.call(const TranscriptionProgress('Mesure du son…'));
+      onProgress?.call(const TranscriptionProgress('Écoute des rires et des sons…'));
       await for (final samples in audio) {
         meter.add(samples);
+        await classifier?.add(samples);
       }
       timings.reading = watch.elapsed;
     } else {
@@ -120,8 +130,9 @@ Future<AnalysisOutput> runAnalysis({
       final transcribing = Stopwatch()..start();
       // Le volume est mesuré au passage, sur le même flux que Whisper.
       transcript = await LocalTranscriptionService().transcribe(
-        audio: audio.map((samples) {
+        audio: audio.asyncMap((samples) async {
           meter.add(samples);
+          await classifier?.add(samples);
           return samples;
         }),
         videoDuration: videoDuration,
@@ -133,7 +144,9 @@ Future<AnalysisOutput> runAnalysis({
       timings.gpu = LocalTranscriptionService.usingGpu;
     }
 
+    final events = await classifier?.finish();
     return AnalysisOutput(
+      events: events,
       transcript: transcript,
       loudness: LoudnessMeter.normalize(meter.finish()),
       loudnessWindow: meter.window,

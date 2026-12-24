@@ -5,6 +5,7 @@ import '../models/clip_length.dart';
 import '../models/video_analysis.dart';
 import 'clip_scoring_service.dart';
 import 'clip_selection_service.dart';
+import 'sound/audio_events.dart';
 
 /// Trouve les moments forts d'une vidéo à partir de sa transcription et de
 /// son volume sonore. Tout est calculé sur l'appareil, sans IA externe.
@@ -24,6 +25,9 @@ class HighlightDetectionService {
         _selection = selection ?? ClipSelectionService();
 
   final ClipScoringService _scoring;
+
+  /// Sons reconnus (explication des clips en analyse rapide).
+  AudioEvents? _events;
 
   /// Mouvement à l'écran (une valeur par seconde), s'il a été mesuré.
   List<double> _motion = const [];
@@ -186,7 +190,9 @@ class HighlightDetectionService {
     required Duration videoDuration,
     ClipLength length = ClipLength.short,
     int maxClips = 5,
+    AudioEvents? events,
   }) {
+    _events = events;
     final candidates = _quickCandidates(
       loudness: loudness,
       loudnessWindow: loudnessWindow,
@@ -265,10 +271,13 @@ class HighlightDetectionService {
           ? 0.35 * visual + 0.35 * audio + 0.2 * bestImpact + 0.1 * activity
           : audio;
 
+      final heard = _events?.dominantLabel(
+          block * start, block * (start + blocksPerClip));
       final reasons = <String>[
+        ?heard,
         if (bestImpact >= 0.6) 'Chute ou choc probable (image + son)',
         if (visual >= 0.7) 'Mouvement brusque',
-        if (audio >= 0.7) 'Pic sonore (rires, cris, choc)',
+        if (heard == null && audio >= 0.7) 'Pic sonore',
         if (activity >= 0.5) 'Beaucoup d’action',
       ];
 

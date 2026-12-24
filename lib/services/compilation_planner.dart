@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/audio_analysis.dart';
 import '../models/clip_length.dart';
 import '../models/compilation.dart';
+import 'sound/audio_events.dart';
 import 'video_signals.dart';
 
 /// Compose une compilation : découpe la vidéo à chaque changement de plan,
@@ -13,6 +14,9 @@ import 'video_signals.dart';
 /// la première seconde), puis les autres dans l'ordre de la vidéo.
 class CompilationPlanner {
   const CompilationPlanner();
+
+  // Sons reconnus de l'appel en cours (pour l'explication des extraits).
+  static AudioEvents? _events;
 
   /// Un plan plus court est ignoré (trop bref pour être compris).
   static const minPart = Duration(milliseconds: 1500);
@@ -29,7 +33,9 @@ class CompilationPlanner {
     required Duration videoDuration,
     List<TranscriptSegment> transcript = const [],
     ClipLength length = ClipLength.short,
+    AudioEvents? events,
   }) {
+    _events = events;
     if (videoDuration <= minPart) return CompilationPlan([]);
 
     final seconds = videoDuration.inSeconds + 1;
@@ -196,9 +202,11 @@ class CompilationPlanner {
     } else {
       raw = 0.4 * audio + 0.4 * visual + 0.2 * impact;
     }
-    if (impact >= 0.6) reasons.insert(0, 'Chute ou choc');
+    final heard = _events?.dominantLabel(start, end);
+    if (heard != null) reasons.insert(0, heard);
+    if (impact >= 0.6) reasons.insert(heard == null ? 0 : 1, 'Chute ou choc');
     if (visual >= 0.7) reasons.add('Action');
-    if (audio >= 0.7) reasons.add('Pic sonore');
+    if (heard == null && audio >= 0.7) reasons.add('Pic sonore');
 
     // Un extrait de moins de 3 s est moins satisfaisant à regarder.
     if (length < 3) raw *= 0.8;
