@@ -159,7 +159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text(result.reason,
               style: const TextStyle(color: Colors.white54, fontSize: 13)),
         if (result is UpdateAvailable) ...[
-          Text('Nouvelle version disponible : ${result.update.build}',
+          Text('Nouvelle version disponible : ${versionName(result.update.build)}',
               style: const TextStyle(
                   color: AppColors.accentLight, fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),

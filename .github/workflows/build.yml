@@ -40,6 +40,7 @@ jobs:
         shell: pwsh
         run: >
           flutter build windows --release
+          --build-name=0.${{ github.run_number }}
           --build-number=${{ github.run_number }}
           --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --dart-define=BUILD_SHA=${{ github.sha }}
@@ -106,6 +107,7 @@ jobs:
         run: >
           flutter build apk --release --target-platform android-arm64
           --split-per-abi
+          --build-name=0.${{ github.run_number }}
           --build-number=${{ github.run_number }}
           --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --dart-define=BUILD_SHA=${{ github.sha }}
@@ -141,6 +143,7 @@ jobs:
                   h = hashlib.sha256(open(name, 'rb').read()).hexdigest()
                   files[name] = {'size': os.path.getsize(name), 'sha256': h}
           json.dump({'build': ${{ github.run_number }},
+                     'name': '0.${{ github.run_number }}',
                      'commit': '${{ github.sha }}',
                      'files': files},
                     open('../version.json', 'w'), indent=2)
@@ -153,7 +156,7 @@ jobs:
           name: Dernière version (dev)
           prerelease: true
           target_commitish: ${{ github.sha }}
-          body: "Version ${{ github.run_number }}, compilée automatiquement depuis la branche dev (${{ github.sha }})."
+          body: "Version 0.${{ github.run_number }}, compilée automatiquement depuis la branche dev (${{ github.sha }})."
           files: out/*
           overwrite_files: true
       # 2. …et seulement à la fin l'annonce de la nouvelle version : l'app

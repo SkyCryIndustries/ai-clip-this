@@ -12,7 +12,11 @@ const String updateRepo = String.fromEnvironment(
 
 const String updateTag = 'dev-build';
 
+/// Nom affiché d'une version : 0.1, 0.2… 0.10, 0.11 (le numéro de
+/// compilation après « 0. »).
+String versionName(int build) => '0.$build';
+
 String get versionLabel => buildNumber == 0
     ? 'Version de développement'
-    : 'Version $buildNumber'
+    : 'Version ${versionName(buildNumber)}'
         '${buildCommit.length >= 7 ? ' (${buildCommit.substring(0, 7)})' : ''}';

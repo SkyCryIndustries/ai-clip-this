@@ -5,6 +5,7 @@ import 'screens/projects_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/update_dialog.dart';
 import 'services/project_store.dart';
+import 'services/update/app_version.dart';
 import 'services/update/update_service.dart';
 import 'theme/app_colors.dart';
 
@@ -71,7 +72,7 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: AppColors.heroStart,
       leading: const Icon(Icons.system_update_alt, color: AppColors.accentLight),
       content: Text(
-        'Nouvelle version disponible (version ${result.update.build}).',
+        'Nouvelle version disponible (version ${versionName(result.update.build)}).',
         style: const TextStyle(color: Colors.white),
       ),
       actions: [

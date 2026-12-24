@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/update/app_version.dart';
 import '../services/update/update_service.dart';
 import '../theme/app_colors.dart';
 
@@ -59,7 +60,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: AppColors.surface,
-      title: Text('Mise à jour vers la version ${widget.update.build}'),
+      title: Text('Mise à jour vers la version ${versionName(widget.update.build)}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
