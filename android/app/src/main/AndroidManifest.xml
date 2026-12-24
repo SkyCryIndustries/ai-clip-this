@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installer les mises à jour téléchargées par l'app (confirmation
+         demandée par Android à chaque fois) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Enregistrer les clips exportés dans la galerie (Android 10 et moins) -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"

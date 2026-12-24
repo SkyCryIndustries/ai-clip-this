@@ -71,6 +71,22 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Moteur Whisper sur carte graphique (Vulkan)
+        if: env.HAS_KEY == 'true'
+        run: |
+          # En-têtes Khronos (comme tool/setup_android_vulkan.sh du paquet).
+          prefix="$RUNNER_TEMP/vulkan"
+          for project in Vulkan-Headers SPIRV-Headers; do
+            git clone --depth 1 --branch vulkan-sdk-1.4.321.0 \
+              "https://github.com/KhronosGroup/$project.git" "$RUNNER_TEMP/$project"
+            cmake -S "$RUNNER_TEMP/$project" -B "$RUNNER_TEMP/$project-build" \
+              -DCMAKE_INSTALL_PREFIX="$prefix"
+            cmake --install "$RUNNER_TEMP/$project-build"
+          done
+          echo "FLUTTER_WHISPER_GPU_BACKEND=VULKAN" >> "$GITHUB_ENV"
+          echo "FLUTTER_WHISPER_ANDROID_VULKAN_SDK=$prefix" >> "$GITHUB_ENV"
+          # glslc (compilateur de shaders) fourni avec le NDK.
+          echo "$ANDROID_NDK_LATEST_HOME/shader-tools/linux-x86_64" >> "$GITHUB_PATH"
       - name: Clé de signature (depuis les secrets)
         if: env.HAS_KEY == 'true'
         env:

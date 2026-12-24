@@ -1,9 +1,12 @@
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_whisper_ggml/flutter_whisper.dart';
 
 import '../models/audio_analysis.dart';
 import 'audio_chunker.dart';
+import 'gpu/gpu_policy.dart';
 import 'vad_model.dart';
 import 'word_timing.dart';
 
@@ -56,16 +59,7 @@ class LocalTranscriptionService implements TranscriptionService {
     void Function(TranscriptionProgress progress)? onProgress,
     void Function(TranscriptSegment segment)? onSegment,
   }) async {
-    onProgress?.call(const TranscriptionProgress('Préparation du modèle…'));
-
-    final whisper = await FlutterWhisper.loadModel(
-      model: model,
-      config: const WhisperModelConfig(useGpu: false),
-      onDownloadProgress: (p) => onProgress?.call(TranscriptionProgress(
-        'Téléchargement du modèle (une seule fois) : ${p.percent} %',
-        p.fraction,
-      )),
-    );
+    final whisper = await _loadModel(onProgress);
 
     try {
       final vadPath = await resolveVadModel(vadAsset);
@@ -98,6 +92,7 @@ class LocalTranscriptionService implements TranscriptionService {
           samples,
           config: WhisperTranscribeConfig(
             language: detectedLanguage,
+            threads: whisperThreads(),
             tokenTimestamps: true,
             // La fin du bloc précédent sert de contexte : orthographe des
             // noms et ponctuation cohérentes d'un bloc à l'autre.
@@ -159,9 +154,81 @@ class LocalTranscriptionService implements TranscriptionService {
 
       return segments;
     } finally {
-      await whisper.dispose();
+      // Arrivé ici, l'app n'a pas planté : l'essai est terminé.
+      if (_onGpu) await GpuPolicy.trialSucceeded();
     }
   }
+
+  // --- Modèle ---------------------------------------------------------------
+
+  /// Le modèle reste chargé entre deux analyses : la deuxième démarre tout
+  /// de suite (le chargement de 570 Mo prend plusieurs secondes).
+  static FlutterWhisper? _cached;
+  static bool _onGpu = false;
+
+  /// Temps du dernier chargement (affiché à la fin de l'analyse).
+  static Duration lastLoadTime = Duration.zero;
+
+  /// `true` si la dernière analyse a utilisé la carte graphique.
+  static bool get usingGpu => _onGpu;
+
+  static Future<FlutterWhisper> _loadModel(
+    void Function(TranscriptionProgress progress)? onProgress,
+  ) async {
+    final cached = _cached;
+    if (cached != null) {
+      lastLoadTime = Duration.zero;
+      return cached;
+    }
+    onProgress?.call(const TranscriptionProgress('Préparation du modèle…'));
+    final watch = Stopwatch()..start();
+
+    Future<FlutterWhisper> load(bool gpu) => FlutterWhisper.loadModel(
+          model: model,
+          config: WhisperModelConfig(useGpu: gpu),
+          onDownloadProgress: (p) => onProgress?.call(TranscriptionProgress(
+            'Téléchargement du modèle (une seule fois) : ${p.percent} %',
+            p.fraction,
+          )),
+        );
+
+    FlutterWhisper whisper;
+    if (await GpuPolicy.shouldUseGpu()) {
+      try {
+        await GpuPolicy.beginTrial();
+        whisper = await load(true);
+        _onGpu = true;
+      } catch (_) {
+        // Carte graphique refusée : processeur.
+        await GpuPolicy.trialSucceeded();
+        whisper = await load(false);
+        _onGpu = false;
+      }
+    } else {
+      whisper = await load(false);
+      _onGpu = false;
+    }
+    lastLoadTime = watch.elapsed;
+    return _cached = whisper;
+  }
+
+  /// Libère le modèle (changement de réglage carte graphique).
+  static Future<void> unload() async {
+    final cached = _cached;
+    _cached = null;
+    await cached?.dispose();
+  }
+}
+
+/// Nombre de threads pour Whisper. Ordinateur : un par cœur physique
+/// (environ la moitié des processeurs logiques), au moins 4. Téléphone :
+/// 0 = réglage du moteur (4, ses cœurs rapides), le plus efficace.
+int whisperThreads() {
+  if (kIsWeb) return 0;
+  if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+    return (Platform.numberOfProcessors ~/ 2).clamp(4, 16);
+  }
+  return 0;
 }
 
 String formatClock(Duration d) {

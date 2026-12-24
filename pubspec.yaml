@@ -51,6 +51,7 @@ dependencies:
   path_provider: ^2.1.7
   video_player_win: ^3.3.2
   url_launcher: ^6.3.3
+  open_filex: ^5.0.0
 
 dev_dependencies:
   flutter_test:

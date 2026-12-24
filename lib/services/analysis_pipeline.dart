@@ -12,13 +12,17 @@ import 'video_signals.dart';
 /// Combien de temps chaque étape a pris : affiché à la fin de l'analyse.
 class AnalysisTimings {
   Duration reading = Duration.zero;
+  Duration modelLoad = Duration.zero;
   Duration transcription = Duration.zero;
+
+  /// Whisper a tourné sur la carte graphique.
+  bool gpu = false;
 
   /// `true` : vidéo lue d'une traite par FFmpeg (rapide) ; `false` : méthode
   /// de secours, image par image.
   bool singlePass = false;
 
-  Duration get total => reading + transcription;
+  Duration get total => reading + modelLoad + transcription;
 }
 
 class AnalysisOutput {
@@ -124,7 +128,9 @@ Future<AnalysisOutput> runAnalysis({
         onProgress: onProgress,
         onSegment: onSegment,
       );
-      timings.transcription = transcribing.elapsed;
+      timings.modelLoad = LocalTranscriptionService.lastLoadTime;
+      timings.transcription = transcribing.elapsed - timings.modelLoad;
+      timings.gpu = LocalTranscriptionService.usingGpu;
     }
 
     return AnalysisOutput(

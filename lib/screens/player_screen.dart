@@ -582,7 +582,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             'Analyse ${_project.analyzedWith!.label.toLowerCase()} terminée en '
             '${_elapsed(_timings!.total)} — lecture de la vidéo '
             '${_elapsed(_timings!.reading)}'
-            '${_timings!.transcription > Duration.zero ? ', transcription ${_elapsed(_timings!.transcription)}' : ''}'
+            '${_timings!.modelLoad > Duration.zero ? ', chargement du modèle ${_elapsed(_timings!.modelLoad)}' : ''}'
+            '${_timings!.transcription > Duration.zero ? ', transcription ${_elapsed(_timings!.transcription)} (${_timings!.gpu ? 'carte graphique' : 'processeur'})' : ''}'
             ' (${_timings!.singlePass ? 'lecture d’une traite' : 'méthode de secours, image par image'}'
             '${(_project.signals?.cuts.length ?? 0) > 0 ? ', ${_project.signals!.cuts.length} changements de plan' : ''}).',
             style: const TextStyle(color: Colors.white54, fontSize: 12),

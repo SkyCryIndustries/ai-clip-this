@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/gpu/gpu_policy.dart';
+import '../services/transcription_service.dart';
 import '../services/update/app_version.dart';
 import '../services/update/update_service.dart';
 import '../theme/app_colors.dart';
+import 'update_dialog.dart';
 
 /// Onglet « Paramètres » : version de l'app et mises à jour.
 class SettingsScreen extends StatefulWidget {
@@ -17,10 +20,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _checking = false;
   UpdateCheck? _result;
-  double? _installProgress;
-  String? _installMessage;
   String? _installError;
   String? _lastProblem;
+  GpuStatus _gpu = GpuStatus.unsupported;
+
+  Future<void> _setGpu(bool enabled) async {
+    await GpuPolicy.setEnabled(enabled);
+    await LocalTranscriptionService.unload();
+    final status = await GpuPolicy.status();
+    if (mounted) setState(() => _gpu = status);
+  }
 
   void _onPending() {
     final update = pendingUpdate.value;
@@ -39,6 +48,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     pendingUpdate.addListener(_onPending);
+    GpuPolicy.status().then((s) {
+      if (mounted) setState(() => _gpu = s);
+    });
     _onPending();
     _updates.lastUpdateProblem().then((p) {
       if (mounted && p != null) setState(() => _lastProblem = p);
@@ -57,31 +69,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _result = result;
       _checking = false;
     });
-  }
-
-  Future<void> _install(AvailableUpdate update) async {
-    setState(() {
-      _installProgress = 0;
-      _installMessage = 'Préparation…';
-      _installError = null;
-    });
-    try {
-      await _updates.install(update, onProgress: (p, message) {
-        if (mounted) {
-          setState(() {
-            _installProgress = p;
-            _installMessage = message;
-          });
-        }
-      });
-      if (mounted) setState(() => _installProgress = null);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _installProgress = null;
-        _installError = e.toString();
-      });
-    }
   }
 
   @override
@@ -112,6 +99,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
             const SizedBox(height: 14),
           ],
+          if (_gpu != GpuStatus.unsupported) ...[
+            _card([
+              SwitchListTile(
+                secondary:
+                    const Icon(Icons.memory, color: AppColors.accent),
+                activeThumbColor: AppColors.accent,
+                title: const Text('Carte graphique pour la transcription'),
+                subtitle: Text(
+                  switch (_gpu) {
+                    GpuStatus.disabledAfterCrash =>
+                      'Coupée automatiquement après un plantage. '
+                          'Tu peux la réessayer.',
+                    GpuStatus.disabledByUser =>
+                      'Désactivée : la transcription utilise le processeur.',
+                    _ => 'Plus rapide. Repasse seule sur le processeur si '
+                        'ton téléphone la gère mal.',
+                  },
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                value: _gpu == GpuStatus.enabled,
+                onChanged: _setGpu,
+              ),
+            ]),
+            const SizedBox(height: 14),
+          ],
           _card(const [
             ListTile(
               leading: Icon(Icons.phone_android, color: AppColors.accent),
@@ -128,22 +140,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _updateBody() {
-    if (_installProgress != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(_installMessage ?? '',
-              style: const TextStyle(color: Colors.white70, fontSize: 13)),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value: _installProgress,
-            color: AppColors.accent,
-            backgroundColor: Colors.white10,
-          ),
-        ],
-      );
-    }
-
     final result = _result;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,7 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: () => _install(result.update),
+              onPressed: () => installUpdateWithDialog(context, result.update),
               icon: const Icon(Icons.download),
               label: Text(_updates.installLabel),
               style: ElevatedButton.styleFrom(

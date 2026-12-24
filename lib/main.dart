@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/home_screen.dart';
 import 'screens/projects_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/update_dialog.dart';
 import 'services/project_store.dart';
 import 'services/update/update_service.dart';
 import 'theme/app_colors.dart';
@@ -81,7 +82,8 @@ class _MainShellState extends State<MainShell> {
         FilledButton(
           onPressed: () {
             messenger.hideCurrentMaterialBanner();
-            _select(2); // Paramètres
+            // Un clic : téléchargement, installation, redémarrage.
+            installUpdateWithDialog(context, result.update);
           },
           child: const Text('Mettre à jour'),
         ),

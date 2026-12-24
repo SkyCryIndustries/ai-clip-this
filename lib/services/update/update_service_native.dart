@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -16,7 +17,7 @@ class _NativeUpdateService implements UpdateService {
   @override
   String get installLabel => Platform.isWindows
       ? 'Installer et redémarrer'
-      : 'Télécharger la nouvelle version';
+      : 'Installer la mise à jour';
 
   @override
   Future<String?> lastUpdateProblem() async {
@@ -76,10 +77,31 @@ class _NativeUpdateService implements UpdateService {
     void Function(double progress, String message)? onProgress,
   }) async {
     if (Platform.isAndroid) {
-      // Android : le navigateur télécharge l'APK, Android propose ensuite
-      // de l'installer.
-      final url = update.androidApk ?? update.pageUrl;
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final url = update.androidApk;
+      if (url == null) {
+        await launchUrl(Uri.parse(update.pageUrl),
+            mode: LaunchMode.externalApplication);
+        return;
+      }
+      // Android : l'app télécharge l'APK elle-même puis ouvre directement
+      // l'installateur du système. Android demande une seule confirmation
+      // (« Installer ») : c'est obligatoire pour toute app hors Play Store.
+      final temp = await getTemporaryDirectory();
+      final apk = File('${temp.path}/ai_clip_this_update.apk');
+      await _download(url, apk, (p) {
+        onProgress?.call(p * 0.95, 'Téléchargement : ${(p * 100).round()} %');
+      });
+      onProgress?.call(1, 'Ouverture de l’installation…');
+      final result = await OpenFilex.open(
+        apk.path,
+        type: 'application/vnd.android.package-archive',
+      );
+      if (result.type != ResultType.done) {
+        throw Exception(
+            'Android n’a pas ouvert l’installation (${result.message}). '
+            'Autorise AI Clip This à installer des applis inconnues, puis '
+            'réessaie.');
+      }
       return;
     }
     if (!Platform.isWindows || update.windowsZip == null) {
