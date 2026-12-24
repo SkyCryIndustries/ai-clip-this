@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/background/background_work.dart';
 import '../services/export/clip_exporter.dart';
 import '../services/export_command.dart';
 import '../theme/app_colors.dart';
@@ -81,14 +82,22 @@ class _ExportSheetState extends State<ExportSheet> {
       _error = null;
     });
     final watch = Stopwatch()..start();
+    final request = widget.request(_frame, _subtitles && _hasTranscript)
+      ..customName = _name.text;
+    final title = 'Export de « ${request.fileName} »';
+    // L'export continue si l'app passe en arrière-plan.
+    await BackgroundWork.begin(title);
+    var finished = false;
     try {
       final result = await _exporter.export(
-        widget.request(_frame, _subtitles && _hasTranscript)
-          ..customName = _name.text,
+        request,
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
+          BackgroundWork.update(title, 'Montage : ${(p * 100).round()} %');
         },
       );
+      finished = true;
+      await BackgroundWork.end('Export terminé : ${result.fileName}');
       if (!mounted) return;
       setState(() {
         _result = result;
@@ -96,8 +105,10 @@ class _ExportSheetState extends State<ExportSheet> {
         _stage = _Stage.done;
       });
     } on ExportCancelled {
+      if (!finished) await BackgroundWork.end('Export arrêté');
       if (mounted) setState(() => _stage = _Stage.options);
     } catch (e) {
+      if (!finished) await BackgroundWork.end('Export interrompu');
       if (!mounted) return;
       setState(() {
         _error = e.toString();

@@ -1,16 +1,34 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:window_manager/window_manager.dart';
+
 import 'screens/home_screen.dart';
 import 'screens/projects_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/update_dialog.dart';
+import 'services/background/background_work.dart';
 import 'services/project_store.dart';
 import 'services/update/app_version.dart';
 import 'services/update/update_service.dart';
 import 'theme/app_colors.dart';
 
+/// Pour afficher une fenêtre de dialogue hors d'un écran (fermeture de la
+/// fenêtre Windows pendant un travail).
+final navigatorKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BackgroundWork.setup();
+  if (!kIsWeb && Platform.isWindows) {
+    // Windows : fermer la fenêtre pendant une analyse ou un export demande
+    // confirmation (et propose de réduire pour continuer).
+    await windowManager.ensureInitialized();
+    await windowManager.setPreventClose(true);
+    windowManager.addListener(_CloseGuard());
+  }
   // Les projets sauvegardés sont là dès l'ouverture.
   await ProjectStore.instance.load();
   runApp(const ClipThisApp());
@@ -34,6 +52,7 @@ class ClipThisApp extends StatelessWidget {
           onSecondaryContainer: Colors.white,
         ),
       ),
+      navigatorKey: navigatorKey,
       home: const MainShell(),
     );
   }
@@ -120,5 +139,43 @@ class _MainShellState extends State<MainShell> {
         ],
       ),
     );
+  }
+}
+
+/// Windows : la fenêtre ne se ferme pas d'un coup si un travail tourne.
+class _CloseGuard with WindowListener {
+  @override
+  Future<void> onWindowClose() async {
+    final context = navigatorKey.currentContext;
+    if (BackgroundWork.active == 0 || context == null) {
+      await windowManager.destroy();
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Un travail est en cours'),
+        content: const Text(
+          'Une analyse ou un export est en cours. Si tu fermes AI Clip This, '
+          'il sera arrêté. Tu peux réduire la fenêtre : le travail continue '
+          'en arrière-plan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'quit'),
+            child: const Text('Arrêter et quitter'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'minimize'),
+            child: const Text('Réduire et continuer'),
+          ),
+        ],
+      ),
+    );
+    if (choice == 'quit') {
+      await windowManager.destroy();
+    } else if (choice == 'minimize') {
+      await windowManager.minimize();
+    }
   }
 }

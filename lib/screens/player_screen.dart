@@ -11,15 +11,13 @@ import '../models/video_project.dart';
 import '../models/compilation.dart';
 import '../models/edit_style.dart';
 import '../services/analysis_pipeline.dart';
-import '../services/compilation_planner.dart';
+import '../services/jobs/analysis_manager.dart';
+import '../services/proposals.dart';
 import '../services/export/clip_exporter.dart';
-import '../services/highlight_detection_service.dart';
-import '../services/video_signals.dart';
 import 'export_sheet.dart';
 import '../services/project_store.dart';
 import '../services/storage/project_storage.dart';
 import '../services/video_import_service.dart';
-import '../services/quick_analysis_service.dart';
 import '../services/transcription_service.dart';
 import '../theme/app_colors.dart';
 
@@ -40,14 +38,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Le fichier vidéo n'est plus là où il était.
   bool _videoMissing = false;
 
-  bool _isAnalyzing = false;
-  TranscriptionProgress? _progress;
-  String? _analysisError;
+  /// Erreur affichée avant de lancer l'analyse (vidéo pas encore prête).
+  String? _localError;
+
+  // L'analyse tourne dans AnalysisManager, indépendamment de cet écran :
+  // on peut le quitter, l'analyse continue.
+  AnalysisJob? get _job => AnalysisManager.instance.jobFor(_project.id);
+  bool get _isAnalyzing => _job?.running ?? false;
+  TranscriptionProgress? get _progress => _job?.progress;
+  String? get _analysisError => _localError ?? _job?.error;
 
   /// Temps de la dernière analyse, étape par étape.
-  AnalysisTimings? _timings;
-  late List<TranscriptSegment> _segments;
-  late List<ClipCandidate> _clips;
+  AnalysisTimings? get _timings => _isAnalyzing ? null : _job?.timings;
+  List<TranscriptSegment> get _segments => _isAnalyzing
+      ? _job!.liveSegments
+      : (_project.transcript ?? const <TranscriptSegment>[]);
+  List<ClipCandidate> get _clips => _project.clips ?? const [];
+
+  void _onJobChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// Fin du moment fort en cours de lecture : on met en pause à ce point.
   Duration? _clipEnd;
@@ -57,8 +67,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _segments = [...?_project.transcript];
-    _clips = [...?_project.clips];
+    AnalysisManager.instance.addListener(_onJobChanged);
 
     if (!ProjectStore.instance.videoExists(_project) && _project.bytes == null) {
       _videoMissing = true;
@@ -102,6 +111,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    AnalysisManager.instance.removeListener(_onJobChanged);
     _controller.removeListener(_stopAtClipEnd);
     _controller.dispose();
     super.dispose();
@@ -121,114 +131,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _analyze() async {
-    final mode = _project.analysisMode;
     if (!_controller.value.isInitialized) {
-      setState(() => _analysisError =
+      setState(() => _localError =
           'Attends que la vidéo soit chargée, puis relance l’analyse.');
       return;
     }
-
-    setState(() {
-      _isAnalyzing = true;
-      _analysisError = null;
-      _timings = null;
-      _segments = [];
-      _clips = [];
-      _project.compilation = null;
-      _progress = null;
-    });
-    void report(TranscriptionProgress p) {
-      if (mounted) setState(() => _progress = p);
-    }
-
-    try {
-      final result = await runAnalysis(
-        mode: mode,
-        path: _project.path,
-        bytes: _project.bytes,
-        videoName: _project.name,
-        videoDuration: _controller.value.duration,
-        onProgress: report,
-        // Les phrases s'affichent au fur et à mesure (analyse complète).
-        onSegment: (s) {
-          if (mounted) setState(() => _segments.add(s));
-        },
-      );
-      _project
-        ..transcript = result.transcript
-        ..loudness = result.loudness
-        ..loudnessWindow = result.loudnessWindow
-        ..signals = result.signals
-        ..events = result.events
-        ..analyzedWith = mode;
-      ProjectStore.instance.changed(_project);
-
-      report(const TranscriptionProgress('Recherche des moments forts…'));
-      _recompute();
-      if (!mounted) return;
-      setState(() {
-        _segments = [...?_project.transcript];
-        _timings = result.timings;
-        _isAnalyzing = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _analysisError = e.toString();
-        _isAnalyzing = false;
-      });
-    }
+    setState(() => _localError = null);
+    await AnalysisManager.instance.start(_project, _controller.value.duration);
   }
 
   /// Recalcule les propositions (clips ou compilation) à partir de
   /// l'analyse déjà faite, sans relire la vidéo.
   void _recompute() {
-    if (_project.analyzedWith == null) return;
-    final segments = _project.transcript ?? const <TranscriptSegment>[];
-    final signals = _project.signals ?? VideoSignals.empty;
-    final videoDuration = _controller.value.isInitialized
+    final duration = _controller.value.isInitialized
         ? _controller.value.duration
-        : (_project.duration ??
-            (segments.isEmpty ? Duration.zero : segments.last.end));
-    // Rires et réactions en priorité, plutôt que le simple volume.
-    final sound = _project.scoringSound;
-    final soundWindow = _project.scoringSoundWindow;
-
-    if (_project.editStyle == EditStyle.compilation) {
-      _project.compilation = const CompilationPlanner().plan(
-        signals: signals,
-        loudness: sound,
-        loudnessWindow: soundWindow,
-        videoDuration: videoDuration,
-        transcript: segments,
-        length: _project.clipLength,
-        events: _project.events,
-      );
-      _clips = [];
-      _project.clips = [];
-      return;
-    }
-
-    final detector = HighlightDetectionService();
-    _clips = segments.isEmpty
-        ? detector.detectQuick(
-            loudness: sound,
-            loudnessWindow: soundWindow,
-            motion: signals.motion,
-            motionWindow: QuickAnalysisService.motionWindow,
-            videoDuration: videoDuration,
-            length: _project.clipLength,
-            events: _project.events,
-          )
-        : detector.detect(
-            transcript: segments,
-            loudness: sound,
-            loudnessWindow: soundWindow,
-            motion: signals.motion,
-            videoDuration: videoDuration,
-            length: _project.clipLength,
-          );
-    _project.clips = _clips;
+        : (_project.duration ?? Duration.zero);
+    computeProposals(_project, duration);
   }
 
   /// Change la longueur : les propositions sont recalculées tout de suite,

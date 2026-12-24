@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/video_project.dart';
 import '../screens/player_screen.dart';
+import '../services/jobs/analysis_manager.dart';
 import '../theme/app_colors.dart';
 
 /// Une ligne de la liste « Mes projets ».
@@ -40,9 +41,23 @@ class ProjectTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: Text(
-          'Importée le $date$duration',
-          style: const TextStyle(color: Colors.white54, fontSize: 12),
+        subtitle: ListenableBuilder(
+          listenable: AnalysisManager.instance,
+          builder: (context, _) {
+            final job = AnalysisManager.instance.jobFor(project.id);
+            if (job != null && job.running) {
+              final f = job.progress?.fraction;
+              return Text(
+                'Analyse en cours…${f == null ? '' : ' ${(f * 100).round()} %'}',
+                style: const TextStyle(
+                    color: AppColors.accentLight, fontSize: 12),
+              );
+            }
+            return Text(
+              'Importée le $date$duration',
+              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            );
+          },
         ),
         trailing: onDelete == null
             ? const Icon(Icons.chevron_right, color: Colors.white38)
