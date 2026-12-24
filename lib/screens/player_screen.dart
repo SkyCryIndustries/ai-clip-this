@@ -15,6 +15,7 @@ import '../services/jobs/analysis_manager.dart';
 import '../services/proposals.dart';
 import '../services/export/clip_exporter.dart';
 import 'export_sheet.dart';
+import 'preview_dialog.dart';
 import '../services/project_store.dart';
 import '../services/storage/project_storage.dart';
 import '../services/video_import_service.dart';
@@ -323,6 +324,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// Regarde d'abord les extraits choisis, puis exporte si ça convient.
+  Future<void> _previewCompilation(CompilationPlan plan) async {
+    _clipEnd = null;
+    final export = await showCompilationPreview(
+      context,
+      controller: _controller,
+      parts: plan.included,
+    );
+    if (export && mounted) _exportCompilation(plan);
+  }
+
+  void _exportCompilation(CompilationPlan plan) {
+    _controller.pause();
+    showExportSheet(
+      context,
+      title: 'Exporter la compilation',
+      detail: '${plan.included.length} extraits · '
+          '${formatDuration(plan.total)}',
+      project: _project,
+      sourceAspectRatio: _sourceAspectRatio,
+      request: (format, frame, subtitles) => ExportRequest.compilation(
+        project: _project,
+        plan: plan,
+        format: format,
+        frame: frame,
+        subtitles: subtitles,
+      ),
+    );
+  }
+
   List<Widget> _buildCompilation() {
     final plan = _project.compilation;
     if (plan == null || plan.parts.isEmpty) {
@@ -361,27 +392,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
       const SizedBox(height: 12),
       SizedBox(
         width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: plan.included.isEmpty || !_controller.value.isInitialized
+              ? null
+              : () => _previewCompilation(plan),
+          icon: const Icon(Icons.play_arrow),
+          label: const Text('Regarder la compilation'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.accentLight,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      SizedBox(
+        width: double.infinity,
         child: ElevatedButton.icon(
           onPressed: plan.included.isEmpty
               ? null
-              : () {
-                  _controller.pause();
-                  showExportSheet(
-                    context,
-                    title: 'Exporter la compilation',
-                    detail: '${plan.included.length} extraits · '
-                        '${formatDuration(plan.total)}',
-                    project: _project,
-                    sourceAspectRatio: _sourceAspectRatio,
-                    request: (format, frame, subtitles) => ExportRequest.compilation(
-                      project: _project,
-                      plan: plan,
-                      format: format,
-                      frame: frame,
-                      subtitles: subtitles,
-                    ),
-                  );
-                },
+              : () => _exportCompilation(plan),
           icon: const Icon(Icons.file_upload_outlined),
           label: const Text('Exporter la compilation'),
           style: ElevatedButton.styleFrom(
