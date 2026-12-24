@@ -7,6 +7,7 @@ import '../models/compilation.dart';
 import '../services/preview_timeline.dart';
 import '../models/video_project.dart' show formatDuration;
 import '../theme/app_colors.dart';
+import '../widgets/blur_popup.dart';
 
 /// Regarde la compilation en entier avant de l'exporter : les extraits
 /// choisis sont enchaînés directement depuis la vidéo d'origine, sans rien
@@ -16,7 +17,7 @@ Future<bool> showCompilationPreview(
   required VideoPlayerController controller,
   required List<ReelPart> parts,
 }) async =>
-    await showDialog<bool>(
+    await showBlurDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => PreviewDialog(controller: controller, parts: parts),

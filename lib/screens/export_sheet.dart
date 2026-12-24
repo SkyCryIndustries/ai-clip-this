@@ -7,6 +7,7 @@ import '../services/export/clip_exporter.dart';
 import '../services/export_command.dart';
 import '../services/project_store.dart';
 import '../theme/app_colors.dart';
+import '../widgets/blur_popup.dart';
 
 /// Construit l'export avec les choix faits dans la fenêtre.
 typedef ExportRequestBuilder = ExportRequest Function(
@@ -26,9 +27,8 @@ Future<void> showExportSheet(
   required double? sourceAspectRatio,
   required ExportRequestBuilder request,
 }) {
-  return showModalBottomSheet<void>(
+  return showBlurSheet<void>(
     context: context,
-    isScrollControlled: true,
     backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),

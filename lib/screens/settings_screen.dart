@@ -7,6 +7,7 @@ import '../services/update/update_service.dart';
 import '../theme/app_colors.dart';
 import 'update_dialog.dart';
 import 'welcome_dialog.dart';
+import '../widgets/blur_popup.dart';
 
 /// Onglet « Paramètres » : version de l'app et mises à jour.
 class SettingsScreen extends StatefulWidget {
@@ -179,7 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// vérification sera branchée ici quand ils seront mis en place.
   Future<void> _redeemCode() async {
     final controller = TextEditingController();
-    final code = await showDialog<String>(
+    final code = await showBlurDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppColors.surface,

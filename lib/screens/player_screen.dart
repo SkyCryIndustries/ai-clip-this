@@ -63,6 +63,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Fin du moment fort en cours de lecture : on met en pause à ce point.
   Duration? _clipEnd;
 
+  /// L'aperçu de la compilation est ouvert : il affiche déjà la vidéo,
+  /// inutile de la dessiner (et de la flouter) une seconde fois derrière.
+  bool _previewing = false;
+
   VideoProject get _project => widget.project;
 
   @override
@@ -276,7 +280,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onTap: _togglePlay,
       child: AspectRatio(
         aspectRatio: _controller.value.aspectRatio,
-        child: VideoPlayer(_controller),
+        child: _previewing
+            ? const ColoredBox(color: Colors.black)
+            : VideoPlayer(_controller),
       ),
     );
   }
@@ -327,12 +333,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Regarde d'abord les extraits choisis, puis exporte si ça convient.
   Future<void> _previewCompilation(CompilationPlan plan) async {
     _clipEnd = null;
+    setState(() => _previewing = true);
     final export = await showCompilationPreview(
       context,
       controller: _controller,
       parts: plan.included,
     );
-    if (export && mounted) _exportCompilation(plan);
+    if (!mounted) return;
+    setState(() => _previewing = false);
+    if (export) _exportCompilation(plan);
   }
 
   void _exportCompilation(CompilationPlan plan) {

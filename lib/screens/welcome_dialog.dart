@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
+import '../widgets/blur_popup.dart';
 
 /// Présentation de l'app : à quoi elle sert et ce qu'on peut en faire.
 /// Affichée au premier lancement, et à la demande dans les Paramètres.
-Future<void> showWelcomeDialog(BuildContext context) => showDialog<void>(
+Future<void> showWelcomeDialog(BuildContext context) => showBlurDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => const WelcomeDialog(),

@@ -21,6 +21,8 @@ void main() {
     await tester.pumpWidget(const ClipThisApp(firstLaunch: true));
     await tester.pumpAndSettle();
     expect(find.text('Bienvenue dans AI Clip This'), findsOneWidget);
+    // Fond flouté derrière la fenêtre.
+    expect(find.byType(BackdropFilter), findsOneWidget);
     await tester.tap(find.text('C’est parti'));
     await tester.pumpAndSettle();
     expect(find.text('Bienvenue dans AI Clip This'), findsNothing);

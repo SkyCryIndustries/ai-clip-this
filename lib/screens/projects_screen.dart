@@ -5,10 +5,11 @@ import '../services/project_store.dart';
 import '../services/video_import_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/project_tile.dart';
+import '../widgets/blur_popup.dart';
 
 /// Demande confirmation : l'analyse du projet sera perdue.
 Future<void> _confirmDelete(BuildContext context, VideoProject project) async {
-  final ok = await showDialog<bool>(
+  final ok = await showBlurDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Supprimer ce projet ?'),

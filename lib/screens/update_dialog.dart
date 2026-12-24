@@ -4,6 +4,7 @@ import '../services/update/app_version.dart';
 import '../services/update/update_job.dart';
 import '../services/update/update_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/blur_popup.dart';
 
 /// Installe une mise à jour en affichant la progression.
 /// Le téléchargement continue si on ferme la fenêtre ; la rouvrir reprend
@@ -16,7 +17,7 @@ Future<void> installUpdateWithDialog(
   // Déjà terminé (Android : installateur fermé sans installer) ou en
   // erreur : on relance ; le fichier déjà là est réutilisé tout de suite.
   if (!job.running) job.start(update);
-  return showDialog<void>(
+  return showBlurDialog<void>(
     context: context,
     builder: (_) => const _UpdateDialog(),
   );

@@ -19,6 +19,7 @@ import 'services/update/update_service.dart';
 import 'services/quick_exit.dart';
 import 'services/welcome_flag.dart';
 import 'theme/app_colors.dart';
+import 'widgets/blur_popup.dart';
 
 /// Pour afficher une fenêtre de dialogue hors d'un écran (fermeture de la
 /// fenêtre Windows pendant un travail).
@@ -180,7 +181,7 @@ class _CloseGuard with WindowListener {
     final notice = Timer(const Duration(milliseconds: 250), () {
       final context = navigatorKey.currentContext;
       if (context == null) return;
-      showDialog<void>(
+      showBlurDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (_) => const PopScope(
@@ -219,7 +220,7 @@ class _CloseGuard with WindowListener {
       return;
     }
     _asking = true;
-    final choice = await showDialog<String>(
+    final choice = await showBlurDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Un travail est en cours'),
