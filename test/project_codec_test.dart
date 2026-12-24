@@ -65,6 +65,13 @@ void main() {
           reason: 'Chute ou choc',
           included: false,
         ),
+      ], alternates: [
+        ReelPart(
+          start: const Duration(seconds: 20),
+          end: const Duration(seconds: 25),
+          score: 60,
+          reason: 'Rires',
+        ),
       ]);
 
     // Passage par du texte JSON, comme sur le disque.
@@ -84,6 +91,7 @@ void main() {
     expect(back.transcript!.single.words.last.text, 'marche !');
     expect(back.clips!.single.score, 81.5);
     expect(back.compilation!.parts.single.included, isFalse);
+    expect(back.compilation!.alternates.single.reason, 'Rires');
   });
 
   test('fichier abîmé : ignoré sans planter', () {

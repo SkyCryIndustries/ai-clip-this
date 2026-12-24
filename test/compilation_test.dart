@@ -112,5 +112,36 @@ void main() {
       plan.parts.first.included = false;
       expect(plan.total, before - plan.parts.first.length);
     });
+
+    test('Remplacer : meilleur extrait de la réserve, sans chevauchement', () {
+      final plan = planner.plan(
+        signals: VideoSignals(
+          motion: List.generate(300, (i) => (i * 7 % 23) / 23),
+          cuts: [for (var s = 6; s < 300; s += 6) Duration(seconds: s)],
+          preciseCuts: true,
+        ),
+        loudness: const [],
+        loudnessWindow: const Duration(milliseconds: 500),
+        videoDuration: const Duration(minutes: 5),
+      );
+      expect(plan.canReplace, isTrue);
+      final removed = plan.parts[2];
+      final bestSpare = plan.alternates.first;
+      removed.included = false;
+
+      expect(plan.replace(2, ClipLength.short.max), isTrue);
+      expect(plan.parts, isNot(contains(removed)));
+      expect(plan.parts, contains(bestSpare));
+      expect(plan.alternates, isNot(contains(bestSpare)));
+      // Toujours sans chevauchement, et le premier extrait reste en tête.
+      for (final a in plan.parts) {
+        for (final b in plan.parts) {
+          if (identical(a, b)) continue;
+          expect(a.start < b.end && a.end > b.start, isFalse);
+        }
+      }
+      final rest = plan.parts.skip(1).map((p) => p.start).toList();
+      expect(rest, [...rest]..sort());
+    });
   });
 }

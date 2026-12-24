@@ -72,16 +72,10 @@ Map<String, dynamic> encodeProject(VideoProject p) => {
             ],
       'compilation': p.compilation == null
           ? null
-          : [
-              for (final r in p.compilation!.parts)
-                {
-                  's': r.start.inMilliseconds,
-                  'e': r.end.inMilliseconds,
-                  'score': r.score,
-                  'why': r.reason,
-                  'on': r.included,
-                },
-            ],
+          : [for (final r in p.compilation!.parts) _part(r)],
+      'alternates': p.compilation == null
+          ? null
+          : [for (final r in p.compilation!.alternates) _part(r)],
     };
 
 /// JSON → projet. `null` si le fichier est illisible.
@@ -167,24 +161,37 @@ VideoProject? decodeProject(Map<String, dynamic> j) {
       ];
     }
 
+    ReelPart part(Map<String, dynamic> r) => ReelPart(
+          start: ms(r['s']),
+          end: ms(r['e']),
+          score: (r['score'] as num).toDouble(),
+          reason: r['why'] as String,
+          included: r['on'] as bool? ?? true,
+        );
     final compilation = j['compilation'] as List?;
     if (compilation != null) {
-      p.compilation = CompilationPlan([
-        for (final r in compilation.cast<Map<String, dynamic>>())
-          ReelPart(
-            start: ms(r['s']),
-            end: ms(r['e']),
-            score: (r['score'] as num).toDouble(),
-            reason: r['why'] as String,
-            included: r['on'] as bool? ?? true,
-          ),
-      ]);
+      p.compilation = CompilationPlan(
+        [for (final r in compilation.cast<Map<String, dynamic>>()) part(r)],
+        alternates: [
+          for (final r in (j['alternates'] as List? ?? const [])
+              .cast<Map<String, dynamic>>())
+            part(r),
+        ],
+      );
     }
     return p;
   } catch (_) {
     return null;
   }
 }
+
+Map<String, dynamic> _part(ReelPart r) => {
+      's': r.start.inMilliseconds,
+      'e': r.end.inMilliseconds,
+      'score': r.score,
+      'why': r.reason,
+      'on': r.included,
+    };
 
 /// 3 décimales suffisent (valeurs entre 0 et 1) et divisent la taille du
 /// fichier par trois.

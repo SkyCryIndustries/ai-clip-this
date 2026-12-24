@@ -93,7 +93,16 @@ class CompilationPlanner {
     // 4. Ordre : le meilleur d'abord, puis la chronologie.
     final best = chosen.first;
     final rest = chosen.sublist(1)..sort((a, b) => a.start.compareTo(b.start));
-    return CompilationPlan([best, ...rest]);
+    // Réserve pour « Remplacer » : les autres extraits, du meilleur au
+    // moins bon (déjà triés), sans ceux qui chevauchent la sélection.
+    final alternates = [
+      for (final c in candidates)
+        if (!chosen.contains(c) &&
+            !chosen.any((k) => c.start < k.end && c.end > k.start))
+          c,
+    ];
+    return CompilationPlan([best, ...rest],
+        alternates: alternates.take(300).toList());
   }
 
   /// Plan trop long : les meilleurs passages de [window], sans chevauchement.

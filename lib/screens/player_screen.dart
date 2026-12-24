@@ -468,6 +468,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ProjectStore.instance.changed(_project);
           },
           onPlay: () => _playPart(plan.parts[i]),
+          onReplace: plan.canReplace
+              ? () {
+                  final ok =
+                      plan.replace(i, _project.clipLength.max);
+                  if (!ok) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'Aucun autre extrait adapté pour remplacer '
+                              'celui-ci.')),
+                    );
+                    return;
+                  }
+                  setState(() {});
+                  ProjectStore.instance.changed(_project);
+                }
+              : null,
         ),
     ];
   }
@@ -818,6 +835,7 @@ class _PartTile extends StatelessWidget {
     required this.part,
     required this.onToggle,
     required this.onPlay,
+    this.onReplace,
   });
 
   final int index;
@@ -825,47 +843,73 @@ class _PartTile extends StatelessWidget {
   final ValueChanged<bool> onToggle;
   final VoidCallback onPlay;
 
+  /// Affiché quand l'extrait est décoché : le remplacer par le meilleur
+  /// extrait de la réserve.
+  final VoidCallback? onReplace;
+
   @override
   Widget build(BuildContext context) {
-    return Opacity(
-      opacity: part.included ? 1 : 0.45,
-      child: Row(
-        children: [
-          Checkbox(
-            value: part.included,
-            activeColor: AppColors.accent,
-            onChanged: (v) => onToggle(v ?? false),
-          ),
-          SizedBox(
-            width: 26,
-            child: Text('$index',
-                style: const TextStyle(color: Colors.white38, fontSize: 12)),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final faded = part.included ? 1.0 : 0.45;
+    return Row(
+      children: [
+        Checkbox(
+          value: part.included,
+          activeColor: AppColors.accent,
+          onChanged: (v) => onToggle(v ?? false),
+        ),
+        // Seules les infos de l'extrait sont estompées quand il est
+        // décoché ; les boutons restent bien visibles.
+        Expanded(
+          child: Opacity(
+            opacity: faded,
+            child: Row(
               children: [
-                Text(
-                  '${formatDuration(part.start)} → ${formatDuration(part.end)}'
-                  '  ·  ${(part.length.inMilliseconds / 1000).toStringAsFixed(1)} s',
-                  style: const TextStyle(fontSize: 13),
+                SizedBox(
+                  width: 26,
+                  child: Text('$index',
+                      style:
+                          const TextStyle(color: Colors.white38, fontSize: 12)),
                 ),
-                Text(part.reason,
-                    style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${formatDuration(part.start)} → '
+                        '${formatDuration(part.end)}  ·  '
+                        '${(part.length.inMilliseconds / 1000).toStringAsFixed(1)} s',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      Text(part.reason,
+                          style: const TextStyle(
+                              color: Colors.white54, fontSize: 11)),
+                    ],
+                  ),
+                ),
+                Text(part.score.round().toString(),
+                    style: const TextStyle(
+                        color: AppColors.accent, fontWeight: FontWeight.bold)),
               ],
             ),
           ),
-          Text(part.score.round().toString(),
-              style: const TextStyle(
-                  color: AppColors.accent, fontWeight: FontWeight.bold)),
-          IconButton(
-            tooltip: 'Revoir cet extrait',
-            onPressed: onPlay,
-            icon: const Icon(Icons.play_circle_outline,
-                color: AppColors.accentLight),
+        ),
+        IconButton(
+          tooltip: 'Revoir cet extrait',
+          onPressed: onPlay,
+          icon: const Icon(Icons.play_circle_outline,
+              color: AppColors.accentLight),
+        ),
+        if (!part.included && onReplace != null)
+          TextButton.icon(
+            onPressed: onReplace,
+            icon: const Icon(Icons.swap_horiz, size: 18),
+            label: const Text('Remplacer'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.accentLight,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+            ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
