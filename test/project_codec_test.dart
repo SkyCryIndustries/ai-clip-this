@@ -8,11 +8,19 @@ import 'package:ai_clip_this/models/clip_length.dart';
 import 'package:ai_clip_this/models/compilation.dart';
 import 'package:ai_clip_this/models/edit_style.dart';
 import 'package:ai_clip_this/models/video_analysis.dart';
+import 'package:ai_clip_this/models/video_format.dart';
 import 'package:ai_clip_this/models/video_project.dart';
 import 'package:ai_clip_this/services/storage/project_codec.dart';
 import 'package:ai_clip_this/services/video_signals.dart';
 
 void main() {
+  test('projet sauvegardé avant le choix du format : vertical', () {
+    final json = encodeProject(VideoProject(
+        id: 'a', name: 'a.mp4', importedAt: DateTime(2026)))
+      ..remove('videoFormat');
+    expect(decodeProject(json)!.videoFormat, VideoFormat.vertical);
+  });
+
   test('un projet analysé se relit à l’identique', () {
     final p = VideoProject(
       id: '42',
@@ -25,6 +33,7 @@ void main() {
       ..analyzedWith = AnalysisMode.full
       ..clipLength = ClipLength.medium
       ..editStyle = EditStyle.compilation
+      ..videoFormat = VideoFormat.landscape
       ..loudness = [0.1234, 0.9876]
       ..signals = const VideoSignals(
         motion: [0.5, 0.25],
@@ -85,6 +94,7 @@ void main() {
     expect(back.analyzedWith, AnalysisMode.full);
     expect(back.clipLength, ClipLength.medium);
     expect(back.editStyle, EditStyle.compilation);
+    expect(back.videoFormat, VideoFormat.landscape);
     expect(back.loudness, [0.123, 0.988]);
     expect(back.signals!.cuts, [const Duration(milliseconds: 6033)]);
     expect(back.signals!.preciseCuts, isTrue);

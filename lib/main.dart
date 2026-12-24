@@ -9,10 +9,12 @@ import 'screens/home_screen.dart';
 import 'screens/projects_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/update_dialog.dart';
+import 'screens/welcome_dialog.dart';
 import 'services/background/background_work.dart';
 import 'services/project_store.dart';
 import 'services/update/app_version.dart';
 import 'services/update/update_service.dart';
+import 'services/welcome_flag.dart';
 import 'theme/app_colors.dart';
 
 /// Pour afficher une fenêtre de dialogue hors d'un écran (fermeture de la
@@ -31,11 +33,15 @@ Future<void> main() async {
   }
   // Les projets sauvegardés sont là dès l'ouverture.
   await ProjectStore.instance.load();
-  runApp(const ClipThisApp());
+  final firstLaunch = !await WelcomeFlag.seen();
+  runApp(ClipThisApp(firstLaunch: firstLaunch));
 }
 
 class ClipThisApp extends StatelessWidget {
-  const ClipThisApp({super.key});
+  const ClipThisApp({super.key, this.firstLaunch = false});
+
+  /// Premier lancement sur cet appareil : on présente l'app.
+  final bool firstLaunch;
 
   @override
   Widget build(BuildContext context) {
@@ -53,14 +59,16 @@ class ClipThisApp extends StatelessWidget {
         ),
       ),
       navigatorKey: navigatorKey,
-      home: const MainShell(),
+      home: MainShell(firstLaunch: firstLaunch),
     );
   }
 }
 
 /// Structure principale : les trois onglets et la barre de navigation.
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  const MainShell({super.key, this.firstLaunch = false});
+
+  final bool firstLaunch;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -74,6 +82,13 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    if (widget.firstLaunch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await showWelcomeDialog(context);
+        await WelcomeFlag.markSeen();
+      });
+    }
     // Vérifie discrètement s'il y a une nouvelle version, quelques
     // secondes après le démarrage.
     if (UpdateService().supported) {

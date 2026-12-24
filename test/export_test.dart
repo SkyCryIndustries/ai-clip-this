@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_clip_this/models/audio_analysis.dart';
-import 'package:ai_clip_this/services/export/clip_exporter.dart' show cleanFileName;
+import 'package:ai_clip_this/models/video_format.dart';
+import 'package:ai_clip_this/models/video_project.dart';
+import 'package:ai_clip_this/services/export/clip_exporter.dart'
+    show ExportRequest, cleanFileName;
 import 'package:ai_clip_this/services/export_command.dart';
 import 'package:ai_clip_this/services/subtitle_builder.dart';
 import 'package:ai_clip_this/services/word_timing.dart';
@@ -14,6 +17,28 @@ void main() {
   test('nom de fichier choisi : caractères gênants retirés', () {
     expect(cleanFileName('Mes  fails : épisode #3 !.mp4'), 'Mes fails épisode 3');
     expect(cleanFileName('   '), '');
+  });
+
+  test('les deux formats ont des noms de fichier différents', () {
+    ExportRequest request(VideoFormat f) => ExportRequest(
+          project: VideoProject(
+              id: 'x', name: 'partie.mp4', importedAt: DateTime(2026)),
+          parts: [TimeRange(_ms(60000), _ms(120000))],
+          frame: FrameMode.crop,
+          subtitles: false,
+          format: f,
+        );
+    expect(request(VideoFormat.vertical).fileName, 'partie_1m00s.mp4');
+    expect(request(VideoFormat.landscape).fileName, 'partie_1m00s_youtube.mp4');
+  });
+
+  test('source 16:9 : rien à recadrer pour YouTube', () {
+    expect(VideoFormat.landscape.matches(16 / 9), isTrue);
+    expect(VideoFormat.landscape.matches(1366 / 768), isTrue);
+    expect(VideoFormat.landscape.matches(9 / 16), isFalse);
+    expect(VideoFormat.landscape.matches(21 / 9), isFalse);
+    expect(VideoFormat.vertical.matches(16 / 9), isFalse);
+    expect(VideoFormat.vertical.matches(null), isFalse);
   });
 
   group('timeWords', () {
@@ -141,6 +166,59 @@ void main() {
             RegExp(r'duration=([\d.]+)').firstMatch(info)!.group(1)!);
         expect(duration, closeTo(10, 0.15));
       }, skip: skip, timeout: const Timeout(Duration(minutes: 2)));
+    }
+
+    for (final frame in FrameMode.values) {
+      test('YouTube, ${frame.label} : vidéo 1920×1080', () async {
+        final dir = Directory.systemTemp.createTempSync('landscape');
+        final request = ExportRequest(
+          project: VideoProject(
+              id: 'x', name: 'partie.mp4', importedAt: DateTime(2026))
+            ..transcript = [
+              TranscriptSegment(
+                start: _ms(2000),
+                end: _ms(6000),
+                text: 'Regarde ça, c’est vraiment incroyable ce qui vient de '
+                    'se passer dans cette partie !',
+              ),
+            ],
+          parts: [TimeRange(_ms(2000), _ms(6000)), TimeRange(_ms(9000), _ms(11000))],
+          frame: frame,
+          subtitles: true,
+          format: VideoFormat.landscape,
+        );
+        final ass = File('${dir.path}/subs.ass')
+          ..writeAsStringSync(request.buildSubtitles()!);
+        final out = Platform.environment['EXPORT_OUT'] != null
+            ? '${Platform.environment['EXPORT_OUT']}/yt_${frame.name}.mp4'
+            : '${dir.path}/out.mp4';
+        final run = await Process.run('ffmpeg', [
+          '-hide_banner',
+          ...buildExportCommand(
+            input: sample!,
+            output: out,
+            parts: request.parts,
+            frame: request.frame,
+            encoder: VideoEncoder.x264,
+            subtitlesFile: ass.path,
+            fontsDir: '${Directory.current.path}/assets/fonts',
+            width: request.format.width,
+            height: request.format.height,
+          ),
+        ]);
+        expect(run.exitCode, 0, reason: run.stderr.toString());
+        final probe = await Process.run('ffprobe', [
+          '-v', 'error', '-select_streams', 'v:0',
+          '-show_entries', 'stream=width,height,r_frame_rate:format=duration',
+          '-of', 'default=nw=1', out,
+        ]);
+        final info = probe.stdout.toString();
+        expect(info, contains('width=1920'));
+        expect(info, contains('height=1080'));
+        final duration = double.parse(
+            RegExp(r'duration=([\d.]+)').firstMatch(info)!.group(1)!);
+        expect(duration, closeTo(6, 0.15));
+      }, skip: skip, timeout: const Timeout(Duration(minutes: 3)));
     }
 
     test('Compilation : 3 passages mis bout à bout, avec sous-titres', () async {

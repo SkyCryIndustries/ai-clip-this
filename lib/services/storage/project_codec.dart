@@ -4,6 +4,7 @@ import '../../models/clip_length.dart';
 import '../../models/compilation.dart';
 import '../../models/edit_style.dart';
 import '../../models/video_analysis.dart';
+import '../../models/video_format.dart';
 import '../../models/video_project.dart';
 import '../sound/audio_events.dart';
 import '../video_signals.dart';
@@ -24,6 +25,7 @@ Map<String, dynamic> encodeProject(VideoProject p) => {
       'analyzedWith': p.analyzedWith?.name,
       'clipLength': p.clipLength.name,
       'editStyle': p.editStyle.name,
+      'videoFormat': p.videoFormat.name,
       'loudnessWindowMs': p.loudnessWindow.inMilliseconds,
       'loudness': p.loudness == null ? null : _round(p.loudness!),
       'signals': p.signals == null
@@ -103,6 +105,8 @@ VideoProject? decodeProject(Map<String, dynamic> j) {
           byName(ClipLength.values, j['clipLength'], ClipLength.short)
       ..editStyle =
           byName(EditStyle.values, j['editStyle'], EditStyle.sequence)
+      ..videoFormat =
+          byName(VideoFormat.values, j['videoFormat'], VideoFormat.vertical)
       ..loudnessWindow = ms(j['loudnessWindowMs'] ?? 500)
       ..loudness = j['loudness'] == null ? null : doubles(j['loudness']);
 

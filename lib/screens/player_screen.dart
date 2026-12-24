@@ -157,6 +157,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     ProjectStore.instance.changed(_project);
   }
 
+  /// Forme de la vidéo d'origine, connue une fois qu'elle est chargée.
+  double? get _sourceAspectRatio => _controller.value.isInitialized
+      ? _controller.value.aspectRatio
+      : null;
+
   void _setEditStyle(EditStyle style) {
     _project.editStyle = style;
     setState(_recompute);
@@ -357,11 +362,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     context,
                     title: 'Exporter la compilation',
                     detail: '${plan.included.length} extraits · '
-                        '${formatDuration(plan.total)} · vertical 1080×1920',
-                    hasTranscript: (_project.transcript ?? []).isNotEmpty,
-                    request: (frame, subtitles) => ExportRequest.compilation(
+                        '${formatDuration(plan.total)}',
+                    project: _project,
+                    sourceAspectRatio: _sourceAspectRatio,
+                    request: (format, frame, subtitles) => ExportRequest.compilation(
                       project: _project,
                       plan: plan,
+                      format: format,
                       frame: frame,
                       subtitles: subtitles,
                     ),
@@ -437,6 +444,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Text(
           _project.analysisMode.description,
           style: const TextStyle(color: Colors.white38, fontSize: 12),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Format de la vidéo',
+          style: TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        VideoFormatPicker(
+          value: _project.videoFormat,
+          onChanged: (f) {
+            setState(() => _project.videoFormat = f);
+            ProjectStore.instance.changed(_project);
+          },
         ),
         const SizedBox(height: 16),
         const Text(
@@ -576,13 +596,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 final clip = _clips[i];
                 showExportSheet(
                   context,
-                  title: 'Exporter pour TikTok',
+                  title: 'Exporter le clip',
                   detail: '${formatDuration(clip.start)} → '
-                      '${formatDuration(clip.end)} · vertical 1080×1920',
-                  hasTranscript: (_project.transcript ?? []).isNotEmpty,
-                  request: (frame, subtitles) => ExportRequest.clip(
+                      '${formatDuration(clip.end)}',
+                  project: _project,
+                  sourceAspectRatio: _sourceAspectRatio,
+                  request: (format, frame, subtitles) => ExportRequest.clip(
                     project: _project,
                     clip: clip,
+                    format: format,
                     frame: frame,
                     subtitles: subtitles,
                   ),
@@ -722,7 +744,7 @@ class _ClipCard extends StatelessWidget {
                         style: TextStyle(color: Colors.white38, fontSize: 10)),
                     const SizedBox(height: 6),
                     IconButton.filled(
-                      tooltip: 'Exporter pour TikTok',
+                      tooltip: 'Exporter le clip',
                       onPressed: onExport,
                       style: IconButton.styleFrom(
                         backgroundColor: AppColors.button,

@@ -6,6 +6,7 @@ import '../services/update/app_version.dart';
 import '../services/update/update_service.dart';
 import '../theme/app_colors.dart';
 import 'update_dialog.dart';
+import 'welcome_dialog.dart';
 
 /// Onglet « Paramètres » : version de l'app et mises à jour.
 class SettingsScreen extends StatefulWidget {
@@ -139,6 +140,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: Colors.white38,
                 ),
                 onTap: _redeemCode,
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          _card([
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                leading: const Icon(Icons.help_outline, color: AppColors.accent),
+                title: const Text('À quoi sert l’app ?'),
+                subtitle: const Text(
+                  'Revoir la présentation du premier lancement.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+                onTap: () => showWelcomeDialog(context),
               ),
             ),
           ]),

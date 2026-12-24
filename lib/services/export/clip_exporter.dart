@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../../models/audio_analysis.dart';
 import '../../models/compilation.dart';
 import '../../models/video_analysis.dart';
+import '../../models/video_format.dart';
 import '../../models/video_project.dart';
 import '../export_command.dart';
 import '../subtitle_builder.dart';
@@ -18,6 +19,7 @@ class ExportRequest {
     required this.parts,
     required this.frame,
     required this.subtitles,
+    this.format = VideoFormat.vertical,
     this.isCompilation = false,
   }) : assert(parts.isNotEmpty);
 
@@ -27,12 +29,14 @@ class ExportRequest {
     required ClipCandidate clip,
     required FrameMode frame,
     required bool subtitles,
+    VideoFormat format = VideoFormat.vertical,
   }) =>
       ExportRequest(
         project: project,
         parts: [TimeRange(clip.start, clip.end)],
         frame: frame,
         subtitles: subtitles,
+        format: format,
       );
 
   /// Les extraits gardés d'une compilation, dans l'ordre de lecture.
@@ -41,18 +45,21 @@ class ExportRequest {
     required CompilationPlan plan,
     required FrameMode frame,
     required bool subtitles,
+    VideoFormat format = VideoFormat.vertical,
   }) =>
       ExportRequest(
         project: project,
         parts: [for (final p in plan.included) TimeRange(p.start, p.end)],
         frame: frame,
         subtitles: subtitles,
+        format: format,
         isCompilation: true,
       );
 
   final VideoProject project;
   final List<TimeRange> parts;
   final FrameMode frame;
+  final VideoFormat format;
 
   /// Incruster les sous-titres (il faut une transcription).
   final bool subtitles;
@@ -76,7 +83,9 @@ class ExportRequest {
             '${length.inSeconds.remainder(60).toString().padLeft(2, '0')}s'
         : '${start.inMinutes}m'
             '${start.inSeconds.remainder(60).toString().padLeft(2, '0')}s';
-    return '${safe.isEmpty ? 'clip' : safe}_$tag';
+    // Les deux formats d'un même clip gardent des noms différents.
+    final suffix = format == VideoFormat.landscape ? '_youtube' : '';
+    return '${safe.isEmpty ? 'clip' : safe}_$tag$suffix';
   }
 
   /// Nom du fichier exporté, sans caractères gênants.
@@ -89,17 +98,23 @@ class ExportRequest {
   String? buildSubtitles() {
     final transcript = project.transcript ?? const <TranscriptSegment>[];
     if (!subtitles || transcript.isEmpty) return null;
-    const builder = SubtitleBuilder();
+    final builder = format == VideoFormat.landscape
+        ? const SubtitleBuilder.landscape()
+        : const SubtitleBuilder();
     if (parts.length == 1) {
       return builder.build(
         transcript: transcript,
         clipStart: parts.first.start,
         clipEnd: parts.first.end,
+        width: format.width,
+        height: format.height,
       );
     }
     return builder.buildForParts(
       transcript: transcript,
       parts: [for (final p in parts) (start: p.start, end: p.end)],
+      width: format.width,
+      height: format.height,
     );
   }
 }
@@ -113,7 +128,7 @@ class ExportedClip {
   final Uint8List? bytes;
 }
 
-/// Exporte un clip en vertical 9:16, sur l'appareil.
+/// Exporte un clip sur l'appareil.
 abstract class ClipExporter {
   factory ClipExporter() => platform.createExporter();
 

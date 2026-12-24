@@ -72,6 +72,8 @@ class NativeClipExporter implements ClipExporter {
         parts: request.parts,
         hasAudio: request.hasAudio,
         frame: request.frame,
+        width: request.format.width,
+        height: request.format.height,
         encoder: encoder,
         subtitlesFile: assFile?.path,
         fontsDir: fonts.path,

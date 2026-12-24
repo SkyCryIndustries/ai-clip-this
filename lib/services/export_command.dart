@@ -1,11 +1,18 @@
-/// Comment remplir l'écran vertical 9:16.
+/// Comment remplir l'image exportée (verticale ou horizontale).
 enum FrameMode {
   /// L'image entière, centrée, sur un fond flou fait de la vidéo elle-même.
   /// Rien n'est coupé : le plus sûr pour ne pas rater l'action.
   blurredBackground('Fond flou', 'Toute l’image, sur un fond flou'),
 
   /// La vidéo remplit tout l'écran ; les côtés sont coupés.
-  crop('Plein écran', 'Remplit l’écran, coupe les côtés');
+  crop('Plein écran', 'Remplit l’écran, coupe ce qui dépasse'),
+
+  /// L'image entière, sans fond flou à calculer. Utilisé tout seul quand la
+  /// source a déjà la forme du format choisi (bien plus rapide).
+  fit('Image entière', 'La vidéo a déjà le bon format');
+
+  /// Cadrages proposés à l'utilisateur.
+  static const choices = [blurredBackground, crop];
 
   const FrameMode(this.label, this.description);
 
@@ -46,7 +53,8 @@ class TimeRange {
 }
 
 /// Construit la commande FFmpeg qui transforme un ou plusieurs passages en
-/// une vidéo verticale 1080×1920 prête pour TikTok, Reels et Shorts.
+/// une vidéo de [width]×[height] : verticale (TikTok) ou horizontale
+/// (YouTube).
 ///
 /// Plusieurs passages (compilation) sont mis bout à bout. Chaque passage
 /// est lu directement à sa position (pas de décodage de toute la vidéo).
@@ -102,6 +110,8 @@ List<String> buildExportCommand({
   final String video = switch (frame) {
     FrameMode.crop => '${videoIn}scale=$w:$h:force_original_aspect_ratio=increase,'
         'crop=$w:$h,setsar=1[base]',
+    FrameMode.fit => '${videoIn}scale=$w:$h:force_original_aspect_ratio=decrease,'
+        'pad=$w:$h:(ow-iw)/2:(oh-ih)/2,setsar=1[base]',
     FrameMode.blurredBackground => '${videoIn}split=2[bgsrc][fgsrc];'
         '[bgsrc]scale=${w ~/ 4}:${h ~/ 4}:force_original_aspect_ratio=increase,'
         'crop=${w ~/ 4}:${h ~/ 4},gblur=sigma=12,eq=brightness=-0.06,'

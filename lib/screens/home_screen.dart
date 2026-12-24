@@ -25,12 +25,18 @@ class HomeScreen extends StatelessWidget {
               children: [
                 Icon(Icons.auto_awesome, color: AppColors.accent, size: 32),
                 SizedBox(width: 10),
-                Text(
-                  'AI CLIP THIS',
-                  style: TextStyle(
-                    fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
+                // Rétrécit sur un petit écran ou avec une grande police.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'AI CLIP THIS',
+                      style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -110,7 +116,7 @@ class HomeScreen extends StatelessWidget {
             const _Feature(
               icon: Icons.movie_creation_outlined,
               title: 'Montage automatique',
-              description: 'Prépare une vidéo verticale prête à exporter',
+              description: 'Vertical pour TikTok ou 1080p pour YouTube',
             ),
             const SizedBox(height: 25),
             _RecentProjects(onSeeAll: onSeeAllProjects),

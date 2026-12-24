@@ -8,6 +8,7 @@ import 'edit_style.dart';
 import '../services/sound/audio_events.dart';
 import '../services/video_signals.dart';
 import 'video_analysis.dart';
+import 'video_format.dart';
 
 /// Une vidéo importée par l'utilisateur.
 ///
@@ -62,6 +63,9 @@ class VideoProject {
 
   /// Séquence ou compilation.
   EditStyle editStyle = EditStyle.sequence;
+
+  /// Format de sortie : vertical (TikTok) ou horizontal (YouTube).
+  VideoFormat videoFormat = VideoFormat.vertical;
 
   /// Compilation proposée (montage « Compilation »).
   CompilationPlan? compilation;

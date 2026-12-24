@@ -1,19 +1,30 @@
 import '../models/audio_analysis.dart';
 
-/// Fabrique le fichier de sous-titres (format ASS) d'un clip vertical, au
-/// style TikTok : gros texte blanc bien contouré, quelques mots à la fois,
+/// Fabrique le fichier de sous-titres (format ASS) d'un clip, au style
+/// TikTok : gros texte blanc bien contouré, quelques mots à la fois,
 /// le mot prononcé surligné en jaune.
 class SubtitleBuilder {
   const SubtitleBuilder({
     this.maxWordsPerLine = 3,
     this.maxCharsPerLine = 18,
+    this.bottomMargin = 0.27,
   });
+
+  /// Vidéo horizontale : lignes plus longues, placées tout en bas pour ne
+  /// pas couvrir l'action.
+  const SubtitleBuilder.landscape()
+      : maxWordsPerLine = 7,
+        maxCharsPerLine = 38,
+        bottomMargin = 0.07;
 
   /// Police embarquée dans l'app (assets/fonts, licence OFL).
   static const fontFamily = 'Montserrat ExtraBold';
 
   final int maxWordsPerLine;
   final int maxCharsPerLine;
+
+  /// Distance du bas de l'image, en part de la hauteur.
+  final double bottomMargin;
 
   /// [clipStart]/[clipEnd] : extrait exporté. Les temps du fichier partent
   /// de 0 au début du clip.
@@ -38,12 +49,12 @@ class SubtitleBuilder {
           'Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, '
           'BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, '
           'MarginV, Encoding')
-      // Blanc, contour noir épais, légère ombre, centré, au tiers inférieur.
+      // Blanc, contour noir épais, légère ombre, centré, vers le bas.
       ..writeln('Style: Clip,$fontFamily,${(height * 0.05).round()},'
           '&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,'
           '1,${(height * 0.0045).round()},${(height * 0.0015).round()},2,'
           '${(width * 0.08).round()},${(width * 0.08).round()},'
-          '${(height * 0.27).round()},1')
+          '${(height * bottomMargin).round()},1')
       ..writeln()
       ..writeln('[Events]')
       ..writeln('Format: Layer, Start, End, Style, Name, MarginL, MarginR, '
