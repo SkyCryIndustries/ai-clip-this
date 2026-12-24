@@ -128,10 +128,25 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - name: version.json
+      - name: Empreintes des fichiers
         run: |
-          echo '{"build": ${{ github.run_number }}, "commit": "${{ github.sha }}"}' > out/version.json
-          ls -la out
+          cd out
+          # Taille et empreinte SHA-256 de chaque fichier : l'app vérifie
+          # le fichier téléchargé avant de l'installer.
+          python3 - <<'PY'
+          import hashlib, json, os
+          files = {}
+          for name in sorted(os.listdir('.')):
+              if name.endswith(('.zip', '.apk')):
+                  h = hashlib.sha256(open(name, 'rb').read()).hexdigest()
+                  files[name] = {'size': os.path.getsize(name), 'sha256': h}
+          json.dump({'build': ${{ github.run_number }},
+                     'commit': '${{ github.sha }}',
+                     'files': files},
+                    open('../version.json', 'w'), indent=2)
+          print(open('../version.json').read())
+          PY
+      # 1. D'abord les fichiers de l'app…
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-build
@@ -140,4 +155,11 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: "Version ${{ github.run_number }}, compilée automatiquement depuis la branche dev (${{ github.sha }})."
           files: out/*
+          overwrite_files: true
+      # 2. …et seulement à la fin l'annonce de la nouvelle version : l'app
+      #    ne la voit qu'une fois tout en ligne.
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-build
+          files: version.json
           overwrite_files: true

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -44,9 +45,14 @@ class _NativeUpdateService implements UpdateService {
             'Impossible de joindre la page des mises à jour (dépôt privé ou '
             'pas encore de version publiée).');
       }
+      final list = (release['assets'] as List? ?? const [])
+          .cast<Map<String, dynamic>>();
       final assets = <String, String>{
-        for (final a in (release['assets'] as List? ?? const []))
+        for (final a in list)
           (a['name'] as String): (a['browser_download_url'] as String),
+      };
+      final sizes = <String, int>{
+        for (final a in list) (a['name'] as String): (a['size'] as num).toInt(),
       };
       final versionUrl = assets['version.json'];
       if (versionUrl == null) {
@@ -55,7 +61,23 @@ class _NativeUpdateService implements UpdateService {
       final version = await _getJson(client, versionUrl);
       final build = (version?['build'] as num?)?.toInt() ?? 0;
       if (build <= buildNumber) return const UpToDate();
+
+      // Le fichier de cet appareil doit être entièrement en ligne et
+      // correspondre à l'annonce (sinon la publication est en cours).
+      final name = Platform.isWindows
+          ? 'AI-Clip-This-Windows.zip'
+          : 'AI-Clip-This-Android.apk';
+      final expected =
+          (version?['files'] as Map<String, dynamic>?)?[name] as Map?;
+      if (expected == null ||
+          !assets.containsKey(name) ||
+          sizes[name] != (expected['size'] as num?)?.toInt()) {
+        return const UpdateUnavailable(
+            'Une nouvelle version est en cours de publication. '
+            'Réessaie dans quelques minutes.');
+      }
       return UpdateAvailable(AvailableUpdate(
+        expectedSha256: expected['sha256'] as String?,
         build: build,
         windowsZip: assets['AI-Clip-This-Windows.zip'],
         androidApk: assets['AI-Clip-This-Android.apk'],
@@ -89,8 +111,10 @@ class _NativeUpdateService implements UpdateService {
       final temp = await getTemporaryDirectory();
       final apk = File('${temp.path}/ai_clip_this_update.apk');
       await _download(url, apk, (p) {
-        onProgress?.call(p * 0.95, 'Téléchargement : ${(p * 100).round()} %');
+        onProgress?.call(p * 0.9, 'Téléchargement : ${(p * 100).round()} %');
       });
+      onProgress?.call(0.93, 'Vérification du fichier…');
+      await _verify(apk, update.expectedSha256);
       onProgress?.call(1, 'Ouverture de l’installation…');
       final result = await OpenFilex.open(
         apk.path,
@@ -114,8 +138,10 @@ class _NativeUpdateService implements UpdateService {
       ..createSync(recursive: true);
     final zip = File('${work.path}\\update.zip');
     await _download(update.windowsZip!, zip, (p) {
-      onProgress?.call(p * 0.9, 'Téléchargement : ${(p * 100).round()} %');
+      onProgress?.call(p * 0.85, 'Téléchargement : ${(p * 100).round()} %');
     });
+    onProgress?.call(0.88, 'Vérification du fichier…');
+    await _verify(zip, update.expectedSha256);
 
     // 2. Décompression (outil intégré à Windows).
     onProgress?.call(0.92, 'Décompression…');
@@ -166,6 +192,18 @@ class _NativeUpdateService implements UpdateService {
     );
     await Future<void>.delayed(const Duration(milliseconds: 300));
     exit(0);
+  }
+
+  /// Refuse un fichier incomplet ou qui n'est pas celui annoncé.
+  Future<void> _verify(File file, String? expected) async {
+    if (expected == null) return;
+    final digest = await sha256.bind(file.openRead()).first;
+    if (digest.toString() != expected.toLowerCase()) {
+      await file.delete();
+      throw Exception(
+          'Le fichier téléchargé est incomplet ou ne correspond pas à la '
+          'version annoncée. Réessaie dans quelques minutes.');
+    }
   }
 
   Future<Map<String, dynamic>?> _getJson(HttpClient client, String url) async {

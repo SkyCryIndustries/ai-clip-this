@@ -10,12 +10,17 @@ class AvailableUpdate {
     required this.windowsZip,
     required this.androidApk,
     required this.pageUrl,
+    this.expectedSha256,
   });
 
   final int build;
   final String? windowsZip;
   final String? androidApk;
   final String pageUrl;
+
+  /// Empreinte attendue du fichier pour cet appareil : le téléchargement
+  /// est vérifié avant l'installation.
+  final String? expectedSha256;
 }
 
 /// Ce que la vérification a donné.
