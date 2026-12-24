@@ -24,6 +24,7 @@ Map<String, dynamic> encodeProject(VideoProject p) => {
       'analysisMode': p.analysisMode.name,
       'analyzedWith': p.analyzedWith?.name,
       'clipLength': p.clipLength.name,
+      'lengthFormat': p.lengthFormat.name,
       'editStyle': p.editStyle.name,
       'videoFormat': p.videoFormat.name,
       'loudnessWindowMs': p.loudnessWindow.inMilliseconds,
@@ -103,6 +104,8 @@ VideoProject? decodeProject(Map<String, dynamic> j) {
           : byName(AnalysisMode.values, j['analyzedWith'], AnalysisMode.quick)
       ..clipLength =
           byName(ClipLength.values, j['clipLength'], ClipLength.short)
+      ..lengthFormat =
+          byName(LengthFormat.values, j['lengthFormat'], LengthFormat.short)
       ..editStyle =
           byName(EditStyle.values, j['editStyle'], EditStyle.sequence)
       ..videoFormat =

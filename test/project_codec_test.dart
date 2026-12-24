@@ -32,6 +32,7 @@ void main() {
       ..analysisMode = AnalysisMode.full
       ..analyzedWith = AnalysisMode.full
       ..clipLength = ClipLength.medium
+      ..lengthFormat = LengthFormat.long
       ..editStyle = EditStyle.compilation
       ..videoFormat = VideoFormat.landscape
       ..loudness = [0.1234, 0.9876]
@@ -93,6 +94,7 @@ void main() {
     expect(back.duration, const Duration(minutes: 20));
     expect(back.analyzedWith, AnalysisMode.full);
     expect(back.clipLength, ClipLength.medium);
+    expect(back.lengthFormat, LengthFormat.long);
     expect(back.editStyle, EditStyle.compilation);
     expect(back.videoFormat, VideoFormat.landscape);
     expect(back.loudness, [0.123, 0.988]);

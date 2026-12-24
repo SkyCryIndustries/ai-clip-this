@@ -21,11 +21,6 @@ class CompilationPlanner {
   /// Un plan plus court est ignoré (trop bref pour être compris).
   static const minPart = Duration(milliseconds: 1500);
 
-  /// Un plan plus long est découpé : on n'en garde que les meilleurs
-  /// passages de [window].
-  static const maxPart = Duration(seconds: 20);
-  static const window = Duration(seconds: 10);
-
   CompilationPlan plan({
     required VideoSignals signals,
     required List<double> loudness,
@@ -36,6 +31,10 @@ class CompilationPlanner {
     AudioEvents? events,
   }) {
     _events = events;
+    // Un plan plus long que [maxPart] est découpé : on n'en garde que les
+    // meilleurs passages de [window].
+    final window = length.excerpt;
+    final maxPart = window * 2;
     if (videoDuration <= minPart) return CompilationPlan([]);
 
     final seconds = videoDuration.inSeconds + 1;
@@ -74,7 +73,7 @@ class CompilationPlanner {
       if (shot <= maxPart) {
         candidates.add(_score(start, end, sound, move, words));
       } else {
-        candidates.addAll(_bestWindows(start, end, sound, move, words));
+        candidates.addAll(_bestWindows(start, end, window, sound, move, words));
       }
     }
 
@@ -109,6 +108,7 @@ class CompilationPlanner {
   List<ReelPart> _bestWindows(
     Duration start,
     Duration end,
+    Duration window,
     List<double> sound,
     List<double> move,
     List<TranscriptWord> words,
@@ -122,7 +122,7 @@ class CompilationPlanner {
       options.add(_score(from, to, sound, move, words));
     }
     options.sort((a, b) => b.score.compareTo(a.score));
-    final keep = (end - start).inSeconds ~/ maxPart.inSeconds + 1;
+    final keep = (end - start).inSeconds ~/ (window.inSeconds * 2) + 1;
     final result = <ReelPart>[];
     for (final o in options) {
       if (result.length >= keep) break;

@@ -65,6 +65,9 @@ class ExportRequest {
   final bool subtitles;
   final bool isCompilation;
 
+  /// Taille approximative du fichier, en Mo (12 Mbit/s + le son).
+  int get estimatedMegabytes => (length.inSeconds * 1.525).round();
+
   Duration get length => parts.fold(Duration.zero, (s, p) => s + p.length);
 
   /// La vidéo source a-t-elle du son ? (mesuré pendant l'analyse)
@@ -95,7 +98,10 @@ class ExportRequest {
   }
 
   /// Fichier de sous-titres, ou `null` sans sous-titres.
-  String? buildSubtitles() {
+  ///
+  /// [only] : seulement ces passages (export par lots).
+  String? buildSubtitles({List<TimeRange>? only}) {
+    final parts = only ?? this.parts;
     final transcript = project.transcript ?? const <TranscriptSegment>[];
     if (!subtitles || transcript.isEmpty) return null;
     final builder = format == VideoFormat.landscape
@@ -150,6 +156,9 @@ abstract class ClipExporter {
   /// n'est pas possible ici.
   Future<bool> share(ExportedClip clip);
 }
+
+/// Ménage au démarrage : voir l'implémentation de chaque plateforme.
+Future<void> cleanupExports() => platform.cleanupExports();
 
 /// Police des sous-titres, embarquée dans l'app.
 Future<Uint8List> loadSubtitleFont() async {

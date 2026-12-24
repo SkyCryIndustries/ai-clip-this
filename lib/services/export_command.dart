@@ -58,6 +58,8 @@ class TimeRange {
 ///
 /// Plusieurs passages (compilation) sont mis bout à bout. Chaque passage
 /// est lu directement à sa position (pas de décodage de toute la vidéo).
+/// [intermediate] : morceau d'une grosse compilation, réuni ensuite par
+/// [buildJoinCommand] (son non compressé, pour des raccords propres).
 /// Même commande sur Android, iOS, Windows et dans le navigateur : seuls
 /// les chemins et l'encodeur changent.
 List<String> buildExportCommand({
@@ -71,6 +73,7 @@ List<String> buildExportCommand({
   String? fontsDir,
   int width = 1080,
   int height = 1920,
+  bool intermediate = false,
 }) {
   assert(parts.isNotEmpty);
   final w = width, h = height;
@@ -135,11 +138,59 @@ List<String> buildExportCommand({
     '-map', '[out]',
     if (audioOut != null) ...['-map', audioOut] else if (hasAudio) ...['-map', '0:a?'],
     ...encoder.args,
-    if (hasAudio) ...['-c:a', 'aac', '-b:a', '192k', '-ar', '48000'],
-    '-movflags', '+faststart',
+    if (hasAudio) ...[
+      if (intermediate) ...['-c:a', 'pcm_s16le'] else ..._aac,
+      '-ar', '48000',
+    ],
+    if (!intermediate) ...['-movflags', '+faststart'],
     output,
   ];
 }
+
+const _aac = ['-c:a', 'aac', '-b:a', '192k'];
+
+/// Chaque passage ouvre la vidéo une fois de plus (environ 30 Mo de mémoire
+/// en 1080p) : au-delà de ce nombre, on exporte par lots.
+const maxPartsPerPass = 8;
+
+/// Répartit les passages en lots de [maxPartsPerPass] au plus.
+List<List<TimeRange>> batchParts(List<TimeRange> parts) => [
+      for (var i = 0; i < parts.length; i += maxPartsPerPass)
+        parts.sublist(
+            i,
+            i + maxPartsPerPass < parts.length
+                ? i + maxPartsPerPass
+                : parts.length),
+    ];
+
+/// Liste de fichiers pour [buildJoinCommand].
+String joinList(List<String> files) => [
+      for (final f in files)
+        "file '${f.replaceAll('\\', '/').replaceAll("'", r"'\''")}'",
+    ].join('\n');
+
+/// Réunit les morceaux exportés par lots. L'image est recopiée telle
+/// quelle (aucune perte), seul le son est compressé.
+List<String> buildJoinCommand({
+  required String listFile,
+  required String output,
+  bool hasAudio = true,
+}) =>
+    [
+      '-y',
+      '-f', 'concat', '-safe', '0', '-i', listFile,
+      '-map', '0:v', '-c:v', 'copy',
+      // Le son d'un lot finit quelques ms avant l'image : on comble ce vide
+      // à chaque raccord. Sans « min_hard_comp », le son prenait jusqu'à
+      // 0,1 s d'avance sur 160 extraits.
+      if (hasAudio) ...[
+        '-map', '0:a',
+        '-af', 'aresample=async=1:min_hard_comp=0.001',
+        ..._aac,
+      ],
+      '-movflags', '+faststart',
+      output,
+    ];
 
 String _seconds(Duration d) => (d.inMilliseconds / 1000).toStringAsFixed(3);
 

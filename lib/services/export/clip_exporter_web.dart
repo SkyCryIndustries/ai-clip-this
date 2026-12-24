@@ -105,3 +105,6 @@ class WebClipExporter implements ClipExporter {
   }
 }
 
+
+/// Navigateur : aucun fichier n'est gardé.
+Future<void> cleanupExports() async {}

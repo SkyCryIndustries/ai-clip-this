@@ -29,16 +29,12 @@ class NativeClipExporter implements ClipExporter {
   }) async {
     _cancelled = false;
     final temp = await getTemporaryDirectory();
-    final work = Directory('${temp.path}/export')..createSync(recursive: true);
+    final work = Directory('${temp.path}/ai_clip_this_export')..createSync(recursive: true);
 
     // Police des sous-titres copiée sur le disque pour FFmpeg.
     final fonts = Directory('${work.path}/fonts')..createSync(recursive: true);
     final font = File('${fonts.path}/Montserrat-ExtraBold.ttf');
     if (!font.existsSync()) font.writeAsBytesSync(await loadSubtitleFont());
-
-    final ass = request.buildSubtitles();
-    final assFile = ass == null ? null : File('${work.path}/subs.ass');
-    assFile?.writeAsStringSync(ass!);
 
     // Vidéo source : le fichier lui-même, sinon une copie temporaire.
     var input = request.project.path;
@@ -48,9 +44,13 @@ class NativeClipExporter implements ClipExporter {
       input = copy.path;
     }
 
-    final docs = await getApplicationDocumentsDirectory();
-    final outDir = Directory('${docs.path}/exports')
-      ..createSync(recursive: true);
+    final outDir = await _exportsDir();
+    // Les exports précédents ont été enregistrés ailleurs ou abandonnés.
+    for (final old in outDir.listSync()) {
+      try {
+        old.deleteSync(recursive: true);
+      } catch (_) {}
+    }
     final output = '${outDir.path}/${request.fileName}';
 
     // Encodeur matériel d'abord (rapide, même qualité à 12 Mbit/s) ;
@@ -66,25 +66,102 @@ class NativeClipExporter implements ClipExporter {
     String? lastError;
     for (final encoder in encoders) {
       if (_cancelled) break;
-      final args = buildExportCommand(
+      lastError = await _encode(
+        request: request,
         input: input,
         output: output,
-        parts: request.parts,
-        hasAudio: request.hasAudio,
-        frame: request.frame,
-        width: request.format.width,
-        height: request.format.height,
         encoder: encoder,
-        subtitlesFile: assFile?.path,
+        work: work,
         fontsDir: fonts.path,
+        onProgress: onProgress,
       );
-      lastError = await _run(args, request.length, onProgress);
       if (lastError == null) {
         return ExportedClip(fileName: request.fileName, path: output);
       }
     }
     if (_cancelled) throw const ExportCancelled();
     throw Exception('L’export a échoué.\n$lastError');
+  }
+
+  /// Dossier privé des vidéos exportées, avant enregistrement ou partage.
+  static Future<Directory> _exportsDir() async {
+    final support = await getApplicationSupportDirectory();
+    return Directory('${support.path}/exports')..createSync(recursive: true);
+  }
+
+  /// Exporte avec [encoder]. Une grosse compilation est faite par lots,
+  /// puis réunie : la mémoire utilisée ne dépend plus du nombre d'extraits.
+  Future<String?> _encode({
+    required ExportRequest request,
+    required String input,
+    required String output,
+    required VideoEncoder encoder,
+    required Directory work,
+    required String fontsDir,
+    void Function(double progress)? onProgress,
+  }) async {
+    final batches = batchParts(request.parts);
+    final split = batches.length > 1;
+    final pieces = Directory('${work.path}/pieces');
+    if (pieces.existsSync()) pieces.deleteSync(recursive: true);
+    pieces.createSync(recursive: true);
+
+    try {
+      final files = <String>[];
+      var done = Duration.zero;
+      // La réunion finale est rapide : 3 % de la barre.
+      final share = split ? 0.97 : 1.0;
+      for (final (i, parts) in batches.indexed) {
+        if (_cancelled) return 'arrêté';
+        final ass = request.buildSubtitles(only: parts);
+        final assFile = ass == null ? null : File('${work.path}/subs.ass');
+        assFile?.writeAsStringSync(ass!);
+
+        final target = split ? '${pieces.path}/$i.mov' : output;
+        final length = parts.fold(Duration.zero, (s, p) => s + p.length);
+        final before = done;
+        final error = await _run(
+          buildExportCommand(
+            input: input,
+            output: target,
+            parts: parts,
+            hasAudio: request.hasAudio,
+            frame: request.frame,
+            width: request.format.width,
+            height: request.format.height,
+            encoder: encoder,
+            subtitlesFile: assFile?.path,
+            fontsDir: fontsDir,
+            intermediate: split,
+          ),
+          length,
+          (p) => onProgress?.call(share *
+              (before + length * p).inMilliseconds /
+              request.length.inMilliseconds),
+        );
+        if (error != null) return error;
+        files.add(target);
+        done += length;
+      }
+      if (!split) return null;
+      if (_cancelled) return 'arrêté';
+
+      final list = File('${pieces.path}/list.txt')
+        ..writeAsStringSync(joinList(files));
+      return await _run(
+        buildJoinCommand(
+          listFile: list.path,
+          output: output,
+          hasAudio: request.hasAudio,
+        ),
+        request.length,
+        (p) => onProgress?.call(share + (1 - share) * p),
+      );
+    } finally {
+      try {
+        pieces.deleteSync(recursive: true);
+      } catch (_) {}
+    }
   }
 
   /// Lance FFmpeg ; `null` si tout s'est bien passé, sinon la fin du journal.
@@ -148,4 +225,31 @@ class NativeClipExporter implements ClipExporter {
     );
     return true;
   }
+}
+
+/// Supprime les vidéos exportées restées dans l'app après une fermeture
+/// (elles ne sont plus accessibles) et les morceaux d'un export interrompu.
+/// Les vidéos enregistrées dans la galerie ou dans Vidéos ne sont pas
+/// touchées.
+Future<void> cleanupExports() async {
+  Future<void> drop(String path) async {
+    try {
+      final dir = Directory(path);
+      if (dir.existsSync()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+
+  try {
+    final support = await getApplicationSupportDirectory();
+    await drop('${support.path}/exports');
+    final temp = await getTemporaryDirectory();
+    await drop('${temp.path}/ai_clip_this_export');
+    if (Platform.isAndroid || Platform.isIOS) {
+      // Ancien emplacement (avant la version 0.19), privé sur mobile. Sous
+      // Windows c'est un dossier de l'utilisateur : on n'y touche pas.
+      final docs = await getApplicationDocumentsDirectory();
+      await drop('${docs.path}/exports');
+      await drop('${temp.path}/export');
+    }
+  } catch (_) {}
 }

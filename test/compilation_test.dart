@@ -97,6 +97,27 @@ void main() {
       }
     });
 
+    for (final length in [ClipLength.veryLong, ClipLength.extraLong]) {
+      test('compilation de ${length.label} d’une longue partie sans coupure',
+          () {
+        final plan = planner.plan(
+          signals: VideoSignals(
+              motion: List.generate(7200, (i) => (i * 37 % 101) / 101),
+              cuts: const [],
+              preciseCuts: true),
+          loudness: List.generate(14400, (i) => (i * 53 % 97) / 97),
+          loudnessWindow: const Duration(milliseconds: 500),
+          videoDuration: const Duration(hours: 2),
+          length: length,
+        );
+        expect(plan.total, greaterThanOrEqualTo(length.min));
+        expect(plan.total, lessThanOrEqualTo(length.max));
+        for (final p in plan.parts) {
+          expect(p.length, length.excerpt);
+        }
+      });
+    }
+
     test('décocher un extrait réduit la durée totale', () {
       final plan = planner.plan(
         signals: VideoSignals(

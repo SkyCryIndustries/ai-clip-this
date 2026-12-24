@@ -76,6 +76,7 @@ class VideoProject {
 
   /// Longueur de clips choisie par l'utilisateur.
   ClipLength clipLength = ClipLength.short;
+  LengthFormat lengthFormat = LengthFormat.short;
 
   /// Moments forts proposés, du meilleur au moins bon.
   List<ClipCandidate>? clips;

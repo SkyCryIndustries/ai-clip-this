@@ -149,6 +149,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     computeProposals(_project, duration);
   }
 
+  /// Format court ou long : garde la durée si elle existe dans les deux.
+  void _setLengthFormat(LengthFormat format) {
+    _project.lengthFormat = format;
+    _setClipLength(format.lengths.contains(_project.clipLength)
+        ? _project.clipLength
+        : format.lengths.first);
+  }
+
   /// Change la longueur : les propositions sont recalculées tout de suite,
   /// sans réécouter la vidéo.
   void _setClipLength(ClipLength length) {
@@ -492,9 +500,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
+          child: SegmentedButton<LengthFormat>(
+            segments: [
+              for (final f in LengthFormat.values)
+                ButtonSegment(value: f, label: Text(f.label)),
+            ],
+            selected: {_project.lengthFormat},
+            showSelectedIcon: false,
+            onSelectionChanged:
+                _isAnalyzing ? null : (s) => _setLengthFormat(s.first),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
           child: SegmentedButton<ClipLength>(
             segments: [
-              for (final l in ClipLength.values)
+              for (final l in _project.lengthFormat.lengths)
                 ButtonSegment(value: l, label: Text(l.label)),
             ],
             selected: {_project.clipLength},

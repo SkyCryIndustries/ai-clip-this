@@ -75,6 +75,19 @@ class _ExportSheetState extends State<ExportSheet> {
   /// La vidéo a déjà la forme du format choisi : rien à recadrer.
   bool get _sameShape => _format.matches(widget.sourceAspectRatio);
 
+  /// « environ 180 Mo », « environ 2,7 Go ».
+  String get _sizeNote {
+    final request = _request();
+    final mb = request.estimatedMegabytes;
+    final size = mb >= 1000
+        ? '${(mb / 1000).toStringAsFixed(1).replaceAll('.', ',')} Go'
+        : '$mb Mo';
+    // Les lots et la vidéo finale existent un moment en même temps.
+    final twice = mb >= 1000 && request.parts.length > maxPartsPerPass;
+    return 'Taille : environ $size.'
+        '${twice ? ' Prévois le double de place libre pendant le montage.' : ''}';
+  }
+
   ExportRequest _request({bool subtitles = false}) =>
       widget.request(_format, _sameShape ? FrameMode.fit : _frame, subtitles);
 
@@ -274,6 +287,9 @@ class _ExportSheetState extends State<ExportSheet> {
         style: const TextStyle(color: Colors.redAccent, fontSize: 12),
       ),
     ],
+    const SizedBox(height: 10),
+    Text(_sizeNote,
+        style: const TextStyle(color: Colors.white38, fontSize: 12)),
     const SizedBox(height: 14),
     SizedBox(
       width: double.infinity,

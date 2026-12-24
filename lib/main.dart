@@ -11,6 +11,7 @@ import 'screens/settings_screen.dart';
 import 'screens/update_dialog.dart';
 import 'screens/welcome_dialog.dart';
 import 'services/background/background_work.dart';
+import 'services/export/clip_exporter.dart' show cleanupExports;
 import 'services/project_store.dart';
 import 'services/update/app_version.dart';
 import 'services/update/update_service.dart';
@@ -33,6 +34,8 @@ Future<void> main() async {
   }
   // Les projets sauvegardés sont là dès l'ouverture.
   await ProjectStore.instance.load();
+  // Avant tout nouvel export : libère la place des anciens.
+  await cleanupExports();
   final firstLaunch = !await WelcomeFlag.seen();
   runApp(ClipThisApp(firstLaunch: firstLaunch));
 }

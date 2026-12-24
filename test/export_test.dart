@@ -41,6 +41,18 @@ void main() {
     expect(VideoFormat.vertical.matches(null), isFalse);
   });
 
+  test('grosse compilation : lots de 8, dans l’ordre, chemins protégés', () {
+    final parts = [
+      for (var i = 0; i < 20; i++) TimeRange(_ms(i * 1000), _ms(i * 1000 + 500)),
+    ];
+    final batches = batchParts(parts);
+    expect(batches.map((b) => b.length), [8, 8, 4]);
+    expect(batches.expand((b) => b), parts);
+    expect(batchParts(parts.sublist(0, 8)).length, 1);
+    expect(joinList([r"C:\Users\L'ami\0.mov"]),
+        r"file 'C:/Users/L'\''ami/0.mov'");
+  });
+
   group('timeWords', () {
     test('utilise les temps des tokens et le texte de la phrase', () {
       final words = timeWords(
@@ -220,6 +232,49 @@ void main() {
         expect(duration, closeTo(6, 0.15));
       }, skip: skip, timeout: const Timeout(Duration(minutes: 3)));
     }
+
+    test('Compilation par lots : 20 extraits réunis', () async {
+      final dir = Directory.systemTemp.createTempSync("lots d'essai");
+      final out = Platform.environment['EXPORT_OUT'] != null
+          ? '${Platform.environment['EXPORT_OUT']}/lots.mp4'
+          : '${dir.path}/out.mp4';
+      final files = <String>[];
+      for (final (i, parts) in batchParts([
+        for (var i = 0; i < 20; i++)
+          TimeRange(_ms(i * 700 + 130), _ms(i * 700 + 130 + 2310)),
+      ]).indexed) {
+        final target = '${dir.path}/$i.mov';
+        final run = await Process.run('ffmpeg', [
+          '-hide_banner',
+          ...buildExportCommand(
+            input: sample!,
+            output: target,
+            parts: parts,
+            frame: FrameMode.fit,
+            encoder: VideoEncoder.x264,
+            width: 1920,
+            height: 1080,
+            intermediate: true,
+          ),
+        ]);
+        expect(run.exitCode, 0, reason: run.stderr.toString());
+        files.add(target);
+      }
+      final list = File('${dir.path}/list.txt')
+        ..writeAsStringSync(joinList(files));
+      final run = await Process.run('ffmpeg',
+          ['-hide_banner', ...buildJoinCommand(listFile: list.path, output: out)]);
+      expect(run.exitCode, 0, reason: run.stderr.toString());
+      final probe = await Process.run('ffprobe', [
+        '-v', 'error', '-show_entries', 'stream=duration', '-of', 'csv=p=0', out,
+      ]);
+      final durations =
+          probe.stdout.toString().trim().split('\n').map(double.parse).toList();
+      expect(durations, hasLength(2));
+      for (final d in durations) {
+        expect(d, closeTo(20 * 2.31, 0.4));
+      }
+    }, skip: skip, timeout: const Timeout(Duration(minutes: 5)));
 
     test('Compilation : 3 passages mis bout à bout, avec sous-titres', () async {
       final dir = Directory.systemTemp.createTempSync('compil');

@@ -205,6 +205,28 @@ void main() {
       expect(clips.first.end, greaterThan(const Duration(seconds: 100)));
     });
 
+    test('format long : préfère un passage bon sur la durée', () {
+      // 2 h de jeu : 4 gros pics au début, puis 25 minutes d'action
+      // régulière (un pic par minute) à partir de 1 h.
+      const duration = Duration(hours: 2);
+      final peaks = {
+        for (var i = 0; i < 4; i++) 60 + i * 20,
+        for (var i = 0; i < 25; i++) 3600 + i * 60,
+      };
+      final motion = List.generate(7200, (i) => peaks.contains(i) ? 1.0 : 0.1);
+      final loudness =
+          List.generate(14400, (i) => peaks.contains(i ~/ 2) ? 1.0 : 0.1);
+      final clips = service.detectQuick(
+        loudness: loudness,
+        loudnessWindow: window,
+        motion: motion,
+        motionWindow: second,
+        videoDuration: duration,
+        length: ClipLength.extraLong,
+      );
+      expect(clips.first.start.inMinutes, inInclusiveRange(55, 65));
+    });
+
     for (final length in ClipLength.values) {
       test('clips de ${length.label} : bonne durée', () {
         const duration = Duration(minutes: 30);

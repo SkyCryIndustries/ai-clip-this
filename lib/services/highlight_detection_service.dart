@@ -114,8 +114,8 @@ class HighlightDetectionService {
     final targets = clipLength.targets;
 
     for (var i = 0; i < n; i++) {
-      final top = _Top3();
-      final topMove = _Top3();
+      final top = _Top(clipLength.peaks);
+      final topMove = _Top(clipLength.peaks);
       var targetIndex = 0;
       for (var j = i; j < n && targetIndex < targets.length; j++) {
         top.add(peaks[j]);
@@ -246,16 +246,17 @@ class HighlightDetectionService {
     const step = 5; // une position de départ toutes les 5 s
 
     for (var start = 0; start + blocksPerClip <= blockCount; start += step) {
-      final soundTop = _Top3();
-      final moveTop = _Top3();
-      var bestImpact = 0.0;
+      final soundTop = _Top(clipLength.peaks);
+      final moveTop = _Top(clipLength.peaks);
+      // Le plus gros choc (clips courts) ou les plus gros (clips longs).
+      final impactTop = _Top(clipLength.peaks ~/ 3);
       var activity = 0.0;
       var peakBlock = start;
       var peakValue = -1.0;
       for (var k = start; k < start + blocksPerClip; k++) {
         soundTop.add(sound[k]);
         moveTop.add(move[k]);
-        if (impact[k] > bestImpact) bestImpact = impact[k];
+        impactTop.add(impact[k]);
         activity += move[k];
         final excitement = sound[k] + move[k];
         if (excitement > peakValue) {
@@ -264,6 +265,7 @@ class HighlightDetectionService {
         }
       }
       activity /= blocksPerClip;
+      final bestImpact = impactTop.average;
 
       final audio = soundTop.average;
       final visual = moveTop.average;
@@ -360,28 +362,25 @@ class HighlightDetectionService {
 }
 
 
-/// Garde les 3 plus grandes valeurs vues, pour en faire la moyenne.
-class _Top3 {
-  double a = 0, b = 0, c = 0;
-  int count = 0;
+/// Garde les [size] plus grandes valeurs vues, pour en faire la moyenne.
+class _Top {
+  _Top(this.size);
+
+  final int size;
+
+  /// Du plus grand au plus petit.
+  final List<double> _values = [];
 
   void add(double v) {
-    count++;
-    if (v > a) {
-      c = b;
-      b = a;
-      a = v;
-    } else if (v > b) {
-      c = b;
-      b = v;
-    } else if (v > c) {
-      c = v;
+    if (_values.length == size && v <= _values.last) return;
+    var i = _values.length;
+    while (i > 0 && _values[i - 1] < v) {
+      i--;
     }
+    _values.insert(i, v);
+    if (_values.length > size) _values.removeLast();
   }
 
-  double get average {
-    if (count == 0) return 0;
-    final k = math.min(count, 3);
-    return (a + (k > 1 ? b : 0) + (k > 2 ? c : 0)) / k;
-  }
+  double get average =>
+      _values.isEmpty ? 0 : _values.reduce((a, b) => a + b) / _values.length;
 }
