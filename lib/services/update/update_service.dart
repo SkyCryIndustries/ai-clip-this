@@ -11,6 +11,7 @@ class AvailableUpdate {
     required this.androidApk,
     required this.pageUrl,
     this.expectedSha256,
+    this.expectedSize,
   });
 
   final int build;
@@ -21,6 +22,9 @@ class AvailableUpdate {
   /// Empreinte attendue du fichier pour cet appareil : le téléchargement
   /// est vérifié avant l'installation.
   final String? expectedSha256;
+
+  /// Taille attendue du fichier (pour reprendre un téléchargement coupé).
+  final int? expectedSize;
 }
 
 /// Ce que la vérification a donné.
@@ -59,6 +63,10 @@ abstract class UpdateService {
 
   /// Journal de la dernière mise à jour si elle a échoué, sinon `null`.
   Future<String?> lastUpdateProblem();
+
+  /// Supprime les fichiers de mise à jour qui ne servent plus (versions
+  /// déjà installées ou dépassées). Appelé au démarrage.
+  Future<void> cleanup();
 
   /// Télécharge et installe. Sur Windows, l'app se ferme puis redémarre
   /// sur la nouvelle version. [onProgress] : de 0 à 1.

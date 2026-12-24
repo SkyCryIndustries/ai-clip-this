@@ -77,6 +77,8 @@ class _MainShellState extends State<MainShell> {
     // Vérifie discrètement s'il y a une nouvelle version, quelques
     // secondes après le démarrage.
     if (UpdateService().supported) {
+      // Supprime les fichiers de mise à jour devenus inutiles.
+      UpdateService().cleanup();
       Future<void>.delayed(const Duration(seconds: 3), _checkForUpdate);
     }
   }
