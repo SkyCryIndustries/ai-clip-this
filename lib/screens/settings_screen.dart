@@ -85,12 +85,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (_updates.supported) ...[
             _card([
               ListTile(
-                leading: const Icon(Icons.system_update_alt,
-                    color: AppColors.accent),
+                leading: const Icon(
+                  Icons.system_update_alt,
+                  color: AppColors.accent,
+                ),
                 title: const Text('Mises à jour'),
-                subtitle: Text(versionLabel,
-                    style:
-                        const TextStyle(color: Colors.white54, fontSize: 12)),
+                subtitle: Text(
+                  versionLabel,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -102,22 +105,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (_gpu != GpuStatus.unsupported) ...[
             _card([
               SwitchListTile(
-                secondary:
-                    const Icon(Icons.memory, color: AppColors.accent),
+                secondary: const Icon(Icons.memory, color: AppColors.accent),
                 activeThumbColor: AppColors.accent,
                 title: const Text('Carte graphique pour la transcription'),
-                subtitle: Text(
-                  switch (_gpu) {
-                    GpuStatus.disabledAfterCrash =>
-                      'Coupée automatiquement après un plantage. '
-                          'Tu peux la réessayer.',
-                    GpuStatus.disabledByUser =>
-                      'Désactivée : la transcription utilise le processeur.',
-                    _ => 'Plus rapide. Repasse seule sur le processeur si '
+                subtitle: Text(switch (_gpu) {
+                  GpuStatus.disabledAfterCrash =>
+                    'Coupée automatiquement après un plantage. '
+                        'Tu peux la réessayer.',
+                  GpuStatus.disabledByUser =>
+                    'Désactivée : la transcription utilise le processeur.',
+                  _ =>
+                    'Plus rapide. Repasse seule sur le processeur si '
                         'ton téléphone la gère mal.',
-                  },
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
-                ),
+                }, style: const TextStyle(color: Colors.white54, fontSize: 12)),
                 value: _gpu == GpuStatus.enabled,
                 onChanged: _setGpu,
               ),
@@ -125,15 +125,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 14),
           ],
           _card([
-            ListTile(
-              leading: const Icon(Icons.redeem, color: AppColors.accent),
-              title: const Text('Code d’échange'),
-              subtitle: const Text(
-                'Utiliser un code reçu.',
-                style: TextStyle(color: Colors.white54, fontSize: 12),
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                leading: const Icon(Icons.redeem, color: AppColors.accent),
+                title: const Text('Code d’échange'),
+                subtitle: const Text(
+                  'Utiliser un code reçu.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: Colors.white38,
+                ),
+                onTap: _redeemCode,
               ),
-              trailing: const Icon(Icons.chevron_right, color: Colors.white38),
-              onTap: _redeemCode,
             ),
           ]),
           const SizedBox(height: 14),
@@ -182,9 +188,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     controller.dispose();
     if (!mounted || code == null || code.trim().isEmpty) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Ce code n’est pas valide.'),
-    ));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Ce code n’est pas valide.')));
   }
 
   Widget _updateBody() {
@@ -201,15 +207,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
         ],
         if (result is UpToDate)
-          const Text('Tu as la dernière version.',
-              style: TextStyle(color: Colors.greenAccent, fontSize: 13)),
+          const Text(
+            'Tu as la dernière version.',
+            style: TextStyle(color: Colors.greenAccent, fontSize: 13),
+          ),
         if (result is UpdateUnavailable)
-          Text(result.reason,
-              style: const TextStyle(color: Colors.white54, fontSize: 13)),
+          Text(
+            result.reason,
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
+          ),
         if (result is UpdateAvailable) ...[
-          Text('Nouvelle version disponible : ${versionName(result.update.build)}',
-              style: const TextStyle(
-                  color: AppColors.accentLight, fontWeight: FontWeight.w600)),
+          Text(
+            'Nouvelle version disponible : ${versionName(result.update.build)}',
+            style: const TextStyle(
+              color: AppColors.accentLight,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
@@ -227,8 +241,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         if (_installError != null) ...[
           const SizedBox(height: 8),
-          Text('Erreur : $_installError',
-              style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+          Text(
+            'Erreur : $_installError',
+            style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+          ),
         ],
         if (result is! UpdateAvailable) ...[
           const SizedBox(height: 10),
@@ -240,7 +256,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                   : const Icon(Icons.refresh),
               label: const Text('Vérifier les mises à jour'),
             ),
@@ -251,10 +268,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _card(List<Widget> children) => Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(children: children),
-      );
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(children: children),
+  );
 }
