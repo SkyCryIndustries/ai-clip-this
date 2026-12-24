@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:io' show Platform;
@@ -15,6 +16,7 @@ import 'services/export/clip_exporter.dart' show cleanupExports;
 import 'services/project_store.dart';
 import 'services/update/app_version.dart';
 import 'services/update/update_service.dart';
+import 'services/quick_exit.dart';
 import 'services/welcome_flag.dart';
 import 'theme/app_colors.dart';
 
@@ -32,6 +34,9 @@ Future<void> main() async {
     await windowManager.setPreventClose(true);
     windowManager.addListener(_CloseGuard());
   }
+  // Téléphone : l'app peut être arrêtée dès qu'on la quitte, on sauvegarde
+  // tout de suite.
+  AppLifecycleListener(onHide: ProjectStore.instance.flush);
   // Les projets sauvegardés sont là dès l'ouverture.
   await ProjectStore.instance.load();
   // Avant tout nouvel export : libère la place des anciens.
@@ -164,13 +169,56 @@ class _MainShellState extends State<MainShell> {
 
 /// Windows : la fenêtre ne se ferme pas d'un coup si un travail tourne.
 class _CloseGuard with WindowListener {
+  bool _closing = false;
+  bool _asking = false;
+
+  /// Sauvegarde ce qui doit l'être, puis ferme immédiatement.
+  Future<void> _quit() async {
+    if (_closing) return;
+    _closing = true;
+    // Presque toujours instantané ; sinon, on explique l'attente.
+    final notice = Timer(const Duration(milliseconds: 250), () {
+      final context = navigatorKey.currentContext;
+      if (context == null) return;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                ),
+                SizedBox(width: 18),
+                Flexible(child: Text('Sauvegarde en cours avant la fermeture…')),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+    try {
+      // Un disque bloqué ne doit pas empêcher de fermer.
+      await ProjectStore.instance.flush().timeout(const Duration(seconds: 15));
+    } catch (_) {}
+    notice.cancel();
+    quickExit();
+  }
+
   @override
   Future<void> onWindowClose() async {
+    if (_asking || _closing) return;
     final context = navigatorKey.currentContext;
     if (BackgroundWork.active == 0 || context == null) {
-      await windowManager.destroy();
+      await _quit();
       return;
     }
+    _asking = true;
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -192,8 +240,9 @@ class _CloseGuard with WindowListener {
         ],
       ),
     );
+    _asking = false;
     if (choice == 'quit') {
-      await windowManager.destroy();
+      await _quit();
     } else if (choice == 'minimize') {
       await windowManager.minimize();
     }

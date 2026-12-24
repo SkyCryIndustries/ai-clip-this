@@ -45,6 +45,9 @@ jobs:
           --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --dart-define=BUILD_SHA=${{ github.sha }}
           --dart-define=UPDATE_REPO=${{ github.repository }}
+      - name: L'app s'ouvre et se ferme vite
+        shell: pwsh
+        run: ./tool/test_fermeture.ps1
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath AI-Clip-This-Windows.zip

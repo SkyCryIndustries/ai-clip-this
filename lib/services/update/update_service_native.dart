@@ -6,6 +6,8 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../project_store.dart';
+import '../quick_exit.dart';
 import 'app_version.dart';
 import 'update_service.dart';
 
@@ -180,7 +182,8 @@ class _NativeUpdateService implements UpdateService {
       mode: ProcessStartMode.detached,
     );
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    exit(0);
+    await ProjectStore.instance.flush();
+    quickExit();
   }
 
   /// Refuse un fichier incomplet ou qui n'est pas celui annoncé.

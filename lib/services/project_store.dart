@@ -8,13 +8,41 @@ import 'storage/project_storage.dart';
 /// Liste des projets, partagée par tous les écrans, et sauvegardée sur
 /// l'appareil (Android, iOS, Windows) à chaque changement.
 class ProjectStore extends ChangeNotifier {
-  ProjectStore._();
+  ProjectStore._() : _storage = ProjectStorage();
 
   static final ProjectStore instance = ProjectStore._();
 
-  final ProjectStorage _storage = ProjectStorage();
+  /// Pour les tests : un magasin à part, avec son propre stockage.
+  @visibleForTesting
+  ProjectStore.withStorage(this._storage);
+
+  final ProjectStorage _storage;
   final List<VideoProject> _projects = [];
   final Map<String, Timer> _pending = {};
+
+  /// Écritures en cours, l'une après l'autre : deux sauvegardes du même
+  /// projet ne se marchent jamais dessus.
+  Future<void> _writes = Future.value();
+
+  Future<void> _save(VideoProject project) {
+    final write = _writes.then((_) => _storage.save(project));
+    // Une écriture ratée ne bloque pas les suivantes.
+    _writes = write.catchError((Object _) {});
+    return write;
+  }
+
+  /// Écrit tout de suite ce qui attendait et attend la fin des écritures.
+  /// À appeler avant de fermer l'app.
+  Future<void> flush() async {
+    final waiting = _pending.keys.toList();
+    for (final id in waiting) {
+      _pending.remove(id)?.cancel();
+      for (final p in _projects) {
+        if (p.id == id) _save(p).ignore();
+      }
+    }
+    await _writes;
+  }
 
   List<VideoProject> get projects => List.unmodifiable(_projects);
 
@@ -44,7 +72,7 @@ class ProjectStore extends ChangeNotifier {
     }
     _projects.insert(0, project);
     notifyListeners();
-    await _storage.save(project);
+    await _save(project);
   }
 
   Future<void> remove(String id) async {
@@ -53,6 +81,8 @@ class ProjectStore extends ChangeNotifier {
     final project = _projects.removeAt(index);
     _pending.remove(id)?.cancel();
     notifyListeners();
+    // Après une éventuelle sauvegarde en cours, sinon elle le recréerait.
+    await _writes;
     await _storage.delete(project);
   }
 
@@ -63,7 +93,7 @@ class ProjectStore extends ChangeNotifier {
     _pending[project.id]?.cancel();
     _pending[project.id] = Timer(const Duration(milliseconds: 600), () {
       _pending.remove(project.id);
-      _storage.save(project);
+      _save(project).ignore();
     });
   }
 
