@@ -124,6 +124,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
             const SizedBox(height: 14),
           ],
+          _card([
+            ListTile(
+              leading: const Icon(Icons.redeem, color: AppColors.accent),
+              title: const Text('Code d’échange'),
+              subtitle: const Text(
+                'Utiliser un code reçu.',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+              onTap: _redeemCode,
+            ),
+          ]),
+          const SizedBox(height: 14),
           _card(const [
             ListTile(
               leading: Icon(Icons.phone_android, color: AppColors.accent),
@@ -137,6 +150,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  /// Saisie d'un code d'échange. Aucun code n'existe encore : la
+  /// vérification sera branchée ici quand ils seront mis en place.
+  Future<void> _redeemCode() async {
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Code d’échange'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(hintText: 'Entre ton code'),
+          onSubmitted: (v) => Navigator.of(context).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Valider'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Ce code n’est pas valide.'),
+    ));
   }
 
   Widget _updateBody() {
