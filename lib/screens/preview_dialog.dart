@@ -206,7 +206,6 @@ class _PreviewDialogState extends State<PreviewDialog> {
             .clamp(0, total.inMilliseconds)
             .toDouble(),
         max: total.inMilliseconds.toDouble(),
-        activeColor: AppColors.accent,
         onChanged: (v) =>
             setState(() => _dragging = Duration(milliseconds: v.round())),
         onChangeEnd: (v) => _scrub(Duration(milliseconds: v.round())),
@@ -220,13 +219,13 @@ class _PreviewDialogState extends State<PreviewDialog> {
                 'Extrait ${_index + 1} / $count · ${part.reason}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
+                style: const TextStyle(color: AppColors.muted, fontSize: 12),
               ),
             ),
             const SizedBox(width: 8),
             Text(
               '${formatDuration(position)} / ${formatDuration(total)}',
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
             ),
           ],
         ),
@@ -247,7 +246,7 @@ class _PreviewDialogState extends State<PreviewDialog> {
                 : 'Lire',
             onPressed: _togglePlay,
             iconSize: 44,
-            color: AppColors.accentLight,
+            color: AppColors.coralDeep,
             icon: Icon(
               _finished
                   ? Icons.replay_circle_filled
@@ -267,10 +266,6 @@ class _PreviewDialogState extends State<PreviewDialog> {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         child: FilledButton.icon(
           onPressed: () => Navigator.of(context).pop(true),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.button,
-            foregroundColor: Colors.white,
-          ),
           icon: const Icon(Icons.file_upload_outlined),
           label: const Text('Exporter'),
         ),
@@ -278,7 +273,6 @@ class _PreviewDialogState extends State<PreviewDialog> {
     ];
 
     return Dialog(
-      backgroundColor: AppColors.surface,
       insetPadding: EdgeInsets.all(sideBySide ? 6 : 12),
       clipBehavior: Clip.antiAlias,
       child: sideBySide

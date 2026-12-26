@@ -80,8 +80,26 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Police de l'interface : Exo 2 (SIL Open Font License, voir
+  # assets/fonts/OFL-Exo2.txt).
+  fonts:
+    - family: Exo2
+      fonts:
+        - asset: assets/fonts/Exo2-500.ttf
+          weight: 500
+        - asset: assets/fonts/Exo2-600.ttf
+          weight: 600
+        - asset: assets/fonts/Exo2-700.ttf
+          weight: 700
+        - asset: assets/fonts/Exo2-800.ttf
+          weight: 800
+        - asset: assets/fonts/Exo2-800-Italic.ttf
+          weight: 800
+          style: italic
+
   # Police des sous-titres (SIL Open Font License, voir assets/fonts/OFL.txt).
   assets:
+    - assets/images/logo.png
     - assets/fonts/Montserrat-ExtraBold.ttf
     # Détecteur de parole Silero VAD (licence MIT) pour sauter les silences.
     - assets/models/ggml-silero-v5.1.2.bin

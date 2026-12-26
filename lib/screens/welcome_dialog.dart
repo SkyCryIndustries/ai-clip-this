@@ -6,10 +6,10 @@ import '../widgets/blur_popup.dart';
 /// Présentation de l'app : à quoi elle sert et ce qu'on peut en faire.
 /// Affichée au premier lancement, et à la demande dans les Paramètres.
 Future<void> showWelcomeDialog(BuildContext context) => showBlurDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const WelcomeDialog(),
-    );
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => const WelcomeDialog(),
+);
 
 class WelcomeDialog extends StatelessWidget {
   const WelcomeDialog({super.key});
@@ -17,11 +17,14 @@ class WelcomeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       title: const Row(
         children: [
-          Icon(Icons.auto_awesome, color: AppColors.accent, size: 28),
+          Image(
+            image: AssetImage('assets/images/logo.png'),
+            width: 46,
+            height: 46,
+          ),
           SizedBox(width: 10),
           Expanded(child: Text('Bienvenue dans AI Clip This')),
         ],
@@ -36,7 +39,7 @@ class WelcomeDialog extends StatelessWidget {
               Text(
                 'L’app regarde tes longues vidéos à ta place, trouve les '
                 'meilleurs moments et en fait des clips prêts à publier.',
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(color: AppColors.ink),
               ),
               SizedBox(height: 18),
               _Point(
@@ -47,14 +50,16 @@ class WelcomeDialog extends StatelessWidget {
               _Point(
                 icon: Icons.search,
                 title: '2. Lance l’analyse',
-                text: 'Rapide : repère les rires, les réactions et l’action. '
+                text:
+                    'Rapide : repère les rires, les réactions et l’action. '
                     'Complète : écoute aussi ce qui est dit et permet les '
                     'sous-titres.',
               ),
               _Point(
                 icon: Icons.content_cut,
                 title: '3. Choisis ton montage',
-                text: 'Un seul grand moment, ou une compilation des meilleurs '
+                text:
+                    'Un seul grand moment, ou une compilation des meilleurs '
                     'extraits.',
               ),
               _Point(
@@ -70,7 +75,7 @@ class WelcomeDialog extends StatelessWidget {
               Text(
                 'Bon à savoir : la première analyse complète télécharge un '
                 'fichier d’environ 570 Mo. Fais-la plutôt en Wi-Fi.',
-                style: TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
             ],
           ),
@@ -79,10 +84,6 @@ class WelcomeDialog extends StatelessWidget {
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.button,
-            foregroundColor: Colors.white,
-          ),
           child: const Text('C’est parti'),
         ),
       ],
@@ -104,19 +105,27 @@ class _Point extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppColors.accentLight, size: 24),
+          Icon(icon, color: AppColors.coralText, size: 24),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: AppColors.ink,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(text,
-                    style:
-                        const TextStyle(color: Colors.white70, fontSize: 13)),
+                Text(
+                  text,
+                  style: const TextStyle(
+                    color: AppColors.inkSoft,
+                    fontSize: 13,
+                  ),
+                ),
               ],
             ),
           ),

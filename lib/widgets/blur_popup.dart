@@ -2,7 +2,8 @@ import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:material_ui/material_ui.dart';
 
-const _barrierColor = Colors.black45;
+// Bleu nuit de la marque, transparent.
+const _barrierColor = Color(0x801B3152);
 const _blur = 8.0;
 
 /// Fenêtre pop-up sur fond flouté. À utiliser à la place de `showDialog`.
@@ -12,12 +13,14 @@ Future<T?> showBlurDialog<T>({
   bool barrierDismissible = true,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
-  return navigator.push<T>(_BlurDialogRoute<T>(
-    context: context,
-    builder: builder,
-    barrierDismissible: barrierDismissible,
-    themes: InheritedTheme.capture(from: context, to: navigator.context),
-  ));
+  return navigator.push<T>(
+    _BlurDialogRoute<T>(
+      context: context,
+      builder: builder,
+      barrierDismissible: barrierDismissible,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+    ),
+  );
 }
 
 /// Panneau qui monte du bas, sur fond flouté.
@@ -28,14 +31,18 @@ Future<T?> showBlurSheet<T>({
   ShapeBorder? shape,
 }) {
   final navigator = Navigator.of(context);
-  return navigator.push<T>(_BlurSheetRoute<T>(
-    builder: builder,
-    capturedThemes:
-        InheritedTheme.capture(from: context, to: navigator.context),
-    barrierLabel: MaterialLocalizations.of(context).scrimLabel,
-    backgroundColor: backgroundColor,
-    shape: shape,
-  ));
+  return navigator.push<T>(
+    _BlurSheetRoute<T>(
+      builder: builder,
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      barrierLabel: MaterialLocalizations.of(context).scrimLabel,
+      backgroundColor: backgroundColor,
+      shape: shape,
+    ),
+  );
 }
 
 class _BlurDialogRoute<T> extends DialogRoute<T> {
@@ -74,19 +81,19 @@ class _Blur extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: animation,
+    animation: animation,
+    child: child,
+    builder: (context, child) {
+      final sigma = _blur * animation.value;
+      return BackdropFilter(
+        enabled: sigma > 0.1,
+        filter: ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: TileMode.mirror,
+        ),
         child: child,
-        builder: (context, child) {
-          final sigma = _blur * animation.value;
-          return BackdropFilter(
-            enabled: sigma > 0.1,
-            filter: ImageFilter.blur(
-              sigmaX: sigma,
-              sigmaY: sigma,
-              tileMode: TileMode.mirror,
-            ),
-            child: child,
-          );
-        },
       );
+    },
+  );
 }

@@ -1,11 +1,11 @@
 {
-    "name": "ai_clip_this",
-    "short_name": "ai_clip_this",
+    "name": "AI Clip This",
+    "short_name": "AI Clip This",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#E6F1FB",
+    "theme_color": "#E6F1FB",
+    "description": "Trouve les meilleurs moments de tes vidéos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

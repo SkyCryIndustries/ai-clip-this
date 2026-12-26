@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import 'update_dialog.dart';
 import 'welcome_dialog.dart';
 import '../widgets/blur_popup.dart';
+import '../widgets/sky.dart';
 
 /// Onglet « Paramètres » : version de l'app et mises à jour.
 class SettingsScreen extends StatefulWidget {
@@ -75,104 +76,131 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(22, 30, 22, 22),
-        children: [
-          const Text(
-            'Paramètres',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+    return Column(
+      children: [
+        const SkyHeader(child: SkyTitle('Paramètres')),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              skyGutter(context),
+              18,
+              skyGutter(context),
+              22,
+            ),
+            children: [
+              if (_updates.supported) ...[
+                _card([
+                  ListTile(
+                    leading: const Icon(
+                      Icons.system_update_alt,
+                      color: AppColors.coralText,
+                    ),
+                    title: const Text('Mises à jour'),
+                    subtitle: Text(
+                      versionLabel,
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: _updateBody(),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+              ],
+              if (_gpu != GpuStatus.unsupported) ...[
+                _card([
+                  SwitchListTile(
+                    secondary: const Icon(
+                      Icons.memory,
+                      color: AppColors.coralText,
+                    ),
+                    title: const Text('Carte graphique pour la transcription'),
+                    subtitle: Text(
+                      switch (_gpu) {
+                        GpuStatus.disabledAfterCrash =>
+                          'Coupée automatiquement après un plantage. '
+                              'Tu peux la réessayer.',
+                        GpuStatus.disabledByUser => 'Désactivée : la transcription utilise le processeur.',
+                        _ =>
+                          'Plus rapide. Repasse seule sur le processeur si '
+                              'ton téléphone la gère mal.',
+                      },
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    value: _gpu == GpuStatus.enabled,
+                    onChanged: _setGpu,
+                  ),
+                ]),
+                const SizedBox(height: 14),
+              ],
+              _card([
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.redeem,
+                      color: AppColors.coralText,
+                    ),
+                    title: const Text('Code d’échange'),
+                    subtitle: const Text(
+                      'Utiliser un code reçu.',
+                      style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.faint,
+                    ),
+                    onTap: _redeemCode,
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              _card([
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.help_outline,
+                      color: AppColors.coralText,
+                    ),
+                    title: const Text('À quoi sert l’app ?'),
+                    subtitle: const Text(
+                      'Revoir la présentation du premier lancement.',
+                      style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.faint,
+                    ),
+                    onTap: () => showWelcomeDialog(context),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              _card(const [
+                ListTile(
+                  leading: Icon(
+                    Icons.phone_android,
+                    color: AppColors.coralText,
+                  ),
+                  title: Text('Traitement sur l’appareil'),
+                  subtitle: Text(
+                    'Tes vidéos ne quittent pas ton appareil.',
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                ),
+              ]),
+            ],
           ),
-          const SizedBox(height: 18),
-          if (_updates.supported) ...[
-            _card([
-              ListTile(
-                leading: const Icon(
-                  Icons.system_update_alt,
-                  color: AppColors.accent,
-                ),
-                title: const Text('Mises à jour'),
-                subtitle: Text(
-                  versionLabel,
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: _updateBody(),
-              ),
-            ]),
-            const SizedBox(height: 14),
-          ],
-          if (_gpu != GpuStatus.unsupported) ...[
-            _card([
-              SwitchListTile(
-                secondary: const Icon(Icons.memory, color: AppColors.accent),
-                activeThumbColor: AppColors.accent,
-                title: const Text('Carte graphique pour la transcription'),
-                subtitle: Text(switch (_gpu) {
-                  GpuStatus.disabledAfterCrash =>
-                    'Coupée automatiquement après un plantage. '
-                        'Tu peux la réessayer.',
-                  GpuStatus.disabledByUser =>
-                    'Désactivée : la transcription utilise le processeur.',
-                  _ =>
-                    'Plus rapide. Repasse seule sur le processeur si '
-                        'ton téléphone la gère mal.',
-                }, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                value: _gpu == GpuStatus.enabled,
-                onChanged: _setGpu,
-              ),
-            ]),
-            const SizedBox(height: 14),
-          ],
-          _card([
-            Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                leading: const Icon(Icons.redeem, color: AppColors.accent),
-                title: const Text('Code d’échange'),
-                subtitle: const Text(
-                  'Utiliser un code reçu.',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                ),
-                onTap: _redeemCode,
-              ),
-            ),
-          ]),
-          const SizedBox(height: 14),
-          _card([
-            Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                leading: const Icon(Icons.help_outline, color: AppColors.accent),
-                title: const Text('À quoi sert l’app ?'),
-                subtitle: const Text(
-                  'Revoir la présentation du premier lancement.',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-                trailing: const Icon(Icons.chevron_right, color: Colors.white38),
-                onTap: () => showWelcomeDialog(context),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 14),
-          _card(const [
-            ListTile(
-              leading: Icon(Icons.phone_android, color: AppColors.accent),
-              title: Text('Traitement sur l’appareil'),
-              subtitle: Text(
-                'Tes vidéos ne quittent pas ton appareil.',
-                style: TextStyle(color: Colors.white54, fontSize: 12),
-              ),
-            ),
-          ]),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -183,7 +211,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final code = await showBlurDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surface,
         title: const Text('Code d’échange'),
         content: TextField(
           controller: controller,
@@ -220,25 +247,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Text(
             'La dernière mise à jour n’a pas pu remplacer les fichiers. '
             'Ferme les autres fenêtres d’AI Clip This et réessaie.',
-            style: TextStyle(color: Colors.orangeAccent, fontSize: 13),
+            style: TextStyle(color: AppColors.warning, fontSize: 13),
           ),
           const SizedBox(height: 8),
         ],
         if (result is UpToDate)
           const Text(
             'Tu as la dernière version.',
-            style: TextStyle(color: Colors.greenAccent, fontSize: 13),
+            style: TextStyle(color: AppColors.success, fontSize: 13),
           ),
         if (result is UpdateUnavailable)
           Text(
             result.reason,
-            style: const TextStyle(color: Colors.white54, fontSize: 13),
+            style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
         if (result is UpdateAvailable) ...[
           Text(
             'Nouvelle version disponible : ${versionName(result.update.build)}',
             style: const TextStyle(
-              color: AppColors.accentLight,
+              color: AppColors.blueText,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -250,8 +277,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: const Icon(Icons.download),
               label: Text(_updates.installLabel),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.button,
-                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
             ),
@@ -261,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           Text(
             'Erreur : $_installError',
-            style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+            style: const TextStyle(color: AppColors.error, fontSize: 12),
           ),
         ],
         if (result is! UpdateAvailable) ...[
@@ -285,11 +310,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _card(List<Widget> children) => Container(
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Column(children: children),
-  );
+  Widget _card(List<Widget> children) =>
+      SkyCard(child: Column(children: children));
 }

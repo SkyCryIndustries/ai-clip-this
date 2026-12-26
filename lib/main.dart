@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:io' show Platform;
@@ -19,6 +20,7 @@ import 'services/update/update_service.dart';
 import 'services/quick_exit.dart';
 import 'services/welcome_flag.dart';
 import 'theme/app_colors.dart';
+import 'theme/sky_theme.dart';
 import 'widgets/blur_popup.dart';
 
 /// Pour afficher une fenêtre de dialogue hors d'un écran (fermeture de la
@@ -57,16 +59,7 @@ class ClipThisApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'AI Clip This',
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: AppColors.background,
-        colorScheme: const ColorScheme.dark(
-          primary: AppColors.primary,
-          secondary: AppColors.accent,
-          // Boutons sélectionnés (choix du mode, de la longueur…).
-          secondaryContainer: AppColors.heroStart,
-          onSecondaryContainer: Colors.white,
-        ),
-      ),
+      theme: skyTheme(),
       navigatorKey: navigatorKey,
       home: MainShell(firstLaunch: firstLaunch),
     );
@@ -113,56 +106,76 @@ class _MainShellState extends State<MainShell> {
     if (!mounted || result is! UpdateAvailable) return;
     pendingUpdate.value = result.update;
     final messenger = ScaffoldMessenger.of(context);
-    messenger.showMaterialBanner(MaterialBanner(
-      backgroundColor: AppColors.heroStart,
-      leading: const Icon(Icons.system_update_alt, color: AppColors.accentLight),
-      content: Text(
-        'Nouvelle version disponible (version ${versionName(result.update.build)}).',
-        style: const TextStyle(color: Colors.white),
+    messenger.showMaterialBanner(
+      MaterialBanner(
+        backgroundColor: AppColors.surface,
+        leading: const Icon(Icons.system_update_alt, color: AppColors.blueText),
+        content: Text(
+          'Nouvelle version disponible (version ${versionName(result.update.build)}).',
+          style: const TextStyle(color: AppColors.ink),
+        ),
+        actions: [
+          TextButton(
+            onPressed: messenger.hideCurrentMaterialBanner,
+            child: const Text('Plus tard'),
+          ),
+          FilledButton(
+            onPressed: () {
+              messenger.hideCurrentMaterialBanner();
+              // Un clic : téléchargement, installation, redémarrage.
+              installUpdateWithDialog(context, result.update);
+            },
+            child: const Text('Mettre à jour'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: messenger.hideCurrentMaterialBanner,
-          child: const Text('Plus tard'),
-        ),
-        FilledButton(
-          onPressed: () {
-            messenger.hideCurrentMaterialBanner();
-            // Un clic : téléchargement, installation, redémarrage.
-            installUpdateWithDialog(context, result.update);
-          },
-          child: const Text('Mettre à jour'),
-        ),
-      ],
-    ));
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: [
-          HomeScreen(onSeeAllProjects: () => _select(1)),
-          const ProjectsScreen(),
-          const SettingsScreen(),
-        ],
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        onTap: _select,
-        backgroundColor: AppColors.navBar,
-        selectedItemColor: AppColors.accent,
-        unselectedItemColor: Colors.white54,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined), label: 'Accueil'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.video_library_outlined), label: 'Projets'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined), label: 'Paramètres'),
-        ],
+    return AnnotatedRegion(
+      value: skyOverlay,
+      child: Scaffold(
+        body: IndexedStack(
+          index: _index,
+          children: [
+            HomeScreen(onSeeAllProjects: () => _select(1)),
+            const ProjectsScreen(),
+            const SettingsScreen(),
+          ],
+        ),
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.line, width: 1.5)),
+          ),
+          child: BottomNavigationBar(
+            currentIndex: _index,
+            onTap: _select,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
+            unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
+            selectedItemColor: AppColors.coralText,
+            unselectedItemColor: AppColors.muted,
+            type: BottomNavigationBarType.fixed,
+            items: const [
+              BottomNavigationBarItem(
+                icon: Icon(Icons.home_outlined),
+                label: 'Accueil',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.video_library_outlined),
+                label: 'Projets',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.settings_outlined),
+                label: 'Paramètres',
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -196,7 +209,9 @@ class _CloseGuard with WindowListener {
                   child: CircularProgressIndicator(strokeWidth: 3),
                 ),
                 SizedBox(width: 18),
-                Flexible(child: Text('Sauvegarde en cours avant la fermeture…')),
+                Flexible(
+                  child: Text('Sauvegarde en cours avant la fermeture…'),
+                ),
               ],
             ),
           ),

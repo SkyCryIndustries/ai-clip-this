@@ -5,6 +5,7 @@ import '../services/update/update_job.dart';
 import '../services/update/update_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/blur_popup.dart';
+import '../widgets/sky.dart';
 
 /// Installe une mise à jour en affichant la progression.
 /// Le téléchargement continue si on ferme la fenêtre ; la rouvrir reprend
@@ -59,29 +60,31 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     final build = _job.update?.build;
     return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: Text('Mise à jour vers la version '
-          '${build == null ? '' : versionName(build)}'),
+      title: Text(
+        'Mise à jour vers la version '
+        '${build == null ? '' : versionName(build)}',
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_job.error == null) ...[
-            Text(_job.message, style: const TextStyle(color: Colors.white70)),
-            const SizedBox(height: 12),
-            LinearProgressIndicator(
-              value: _job.progress == 0 ? null : _job.progress,
-              color: AppColors.accent,
-              backgroundColor: Colors.white10,
+            Text(
+              _job.message,
+              style: const TextStyle(color: AppColors.inkSoft),
             ),
+            const SizedBox(height: 12),
+            SkyProgress(value: _job.progress == 0 ? null : _job.progress),
             const SizedBox(height: 10),
             const Text(
               'Tu peux fermer cette fenêtre : le téléchargement continue.',
-              style: TextStyle(color: Colors.white38, fontSize: 12),
+              style: TextStyle(color: AppColors.faint, fontSize: 12),
             ),
           ] else
-            Text('Erreur : ${_job.error}',
-                style: const TextStyle(color: Colors.redAccent)),
+            Text(
+              'Erreur : ${_job.error}',
+              style: const TextStyle(color: AppColors.error),
+            ),
         ],
       ),
       actions: [
@@ -92,7 +95,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(_job.error != null ? 'Fermer' : 'Continuer en arrière-plan'),
+          child: Text(
+            _job.error != null ? 'Fermer' : 'Continuer en arrière-plan',
+          ),
         ),
       ],
     );

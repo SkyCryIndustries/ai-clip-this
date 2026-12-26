@@ -21,6 +21,8 @@ import '../services/storage/project_storage.dart';
 import '../services/video_import_service.dart';
 import '../services/transcription_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/sky_theme.dart';
+import '../widgets/sky.dart';
 
 /// Lit une vidéo importée et lance son analyse.
 class PlayerScreen extends StatefulWidget {
@@ -74,7 +76,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.initState();
     AnalysisManager.instance.addListener(_onJobChanged);
 
-    if (!ProjectStore.instance.videoExists(_project) && _project.bytes == null) {
+    if (!ProjectStore.instance.videoExists(_project) &&
+        _project.bytes == null) {
       _videoMissing = true;
     }
     _controller = _project.path != null
@@ -84,14 +87,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
           );
 
     _controller.addListener(_stopAtClipEnd);
-    _controller.initialize().then((_) {
-      if (!mounted) return;
-      ProjectStore.instance.setDuration(_project.id, _controller.value.duration);
-      setState(() {});
-    }).catchError((Object e) {
-      if (!mounted) return;
-      setState(() => _playerError = 'Impossible de lire cette vidéo.');
-    });
+    _controller
+        .initialize()
+        .then((_) {
+          if (!mounted) return;
+          ProjectStore.instance.setDuration(
+            _project.id,
+            _controller.value.duration,
+          );
+          setState(() {});
+        })
+        .catchError((Object e) {
+          if (!mounted) return;
+          setState(() => _playerError = 'Impossible de lire cette vidéo.');
+        });
   }
 
   void _stopAtClipEnd() {
@@ -137,8 +146,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _analyze() async {
     if (!_controller.value.isInitialized) {
-      setState(() => _localError =
-          'Attends que la vidéo soit chargée, puis relance l’analyse.');
+      setState(
+        () => _localError =
+            'Attends que la vidéo soit chargée, puis relance l’analyse.',
+      );
       return;
     }
     setState(() => _localError = null);
@@ -157,9 +168,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Format court ou long : garde la durée si elle existe dans les deux.
   void _setLengthFormat(LengthFormat format) {
     _project.lengthFormat = format;
-    _setClipLength(format.lengths.contains(_project.clipLength)
-        ? _project.clipLength
-        : format.lengths.first);
+    _setClipLength(
+      format.lengths.contains(_project.clipLength)
+          ? _project.clipLength
+          : format.lengths.first,
+    );
   }
 
   /// Change la longueur : les propositions sont recalculées tout de suite,
@@ -171,9 +184,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Forme de la vidéo d'origine, connue une fois qu'elle est chargée.
-  double? get _sourceAspectRatio => _controller.value.isInitialized
-      ? _controller.value.aspectRatio
-      : null;
+  double? get _sourceAspectRatio =>
+      _controller.value.isInitialized ? _controller.value.aspectRatio : null;
 
   void _setEditStyle(EditStyle style) {
     _project.editStyle = style;
@@ -189,30 +201,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _project.path = await ProjectStorage().keepVideo(picked.path!, _project.id);
     ProjectStore.instance.changed(_project);
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-      builder: (_) => PlayerScreen(project: _project),
-    ));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => PlayerScreen(project: _project)),
+    );
   }
 
   /// Lit un extrait de la compilation puis s'arrête.
-  Future<void> _playPart(ReelPart part) =>
-      _playClip(ClipCandidate(
-        start: part.start,
-        end: part.end,
-        score: part.score,
-        title: '',
-        explanation: '',
-      ));
+  Future<void> _playPart(ReelPart part) => _playClip(
+    ClipCandidate(
+      start: part.start,
+      end: part.end,
+      score: part.score,
+      title: '',
+      explanation: '',
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         title: Text(
           _project.name,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 16),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
       ),
       body: SafeArea(
@@ -224,11 +236,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 maxHeight: MediaQuery.sizeOf(context).height * 0.5,
                 minHeight: 200,
               ),
-              child: Center(child: _buildVideo()),
+              child: ColoredBox(
+                color: _controller.value.isInitialized
+                    ? AppColors.ink
+                    : Colors.transparent,
+                child: Center(child: _buildVideo()),
+              ),
             ),
             if (_controller.value.isInitialized) _buildControls(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+              padding: EdgeInsets.fromLTRB(
+                skyGutter(context),
+                8,
+                skyGutter(context),
+                0,
+              ),
               child: _buildAnalysis(),
             ),
           ],
@@ -244,14 +266,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.find_in_page_outlined,
-                size: 48, color: Colors.white54),
+            const Icon(
+              Icons.find_in_page_outlined,
+              size: 48,
+              color: AppColors.muted,
+            ),
             const SizedBox(height: 12),
             const Text(
               'Vidéo introuvable : elle a peut-être été déplacée ou '
               'supprimée. L’analyse est gardée.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70),
+              style: TextStyle(color: AppColors.inkSoft),
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
@@ -267,14 +292,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, size: 48, color: Colors.white54),
+          const Icon(Icons.error_outline, size: 48, color: AppColors.muted),
           const SizedBox(height: 12),
-          Text(_playerError!, style: const TextStyle(color: Colors.white70)),
+          Text(_playerError!, style: const TextStyle(color: AppColors.inkSoft)),
         ],
       );
     }
     if (!_controller.value.isInitialized) {
-      return const CircularProgressIndicator(color: AppColors.accent);
+      return const CircularProgressIndicator(color: AppColors.coralText);
     }
     return GestureDetector(
       onTap: _togglePlay,
@@ -292,7 +317,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       valueListenable: _controller,
       builder: (context, value, _) {
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: skyGutter(context) - 8),
           child: Column(
             children: [
               VideoProgressIndicator(
@@ -300,9 +325,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 allowScrubbing: true,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 colors: const VideoProgressColors(
-                  playedColor: AppColors.accent,
-                  bufferedColor: Colors.white24,
-                  backgroundColor: Colors.white10,
+                  playedColor: AppColors.coral,
+                  bufferedColor: AppColors.line,
+                  backgroundColor: AppColors.track,
                 ),
               ),
               Row(
@@ -310,16 +335,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   IconButton(
                     onPressed: _togglePlay,
                     iconSize: 36,
-                    icon: Icon(value.isPlaying
-                        ? Icons.pause_circle_filled
-                        : Icons.play_circle_filled),
-                    color: AppColors.accentLight,
+                    icon: Icon(
+                      value.isPlaying
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_filled,
+                    ),
+                    color: AppColors.coralDeep,
                   ),
                   const SizedBox(width: 6),
                   Text(
                     '${formatDuration(value.position)} / '
                     '${formatDuration(value.duration)}',
-                    style: const TextStyle(color: Colors.white70),
+                    style: const TextStyle(color: AppColors.inkSoft),
                   ),
                 ],
               ),
@@ -349,7 +376,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     showExportSheet(
       context,
       title: 'Exporter la compilation',
-      detail: '${plan.included.length} extraits · '
+      detail:
+          '${plan.included.length} extraits · '
           '${formatDuration(plan.total)}',
       project: _project,
       sourceAspectRatio: _sourceAspectRatio,
@@ -371,7 +399,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Text(
           'Pas assez d’extraits pour une compilation de '
           '${_project.clipLength.label}. Essaie une durée plus courte.',
-          style: const TextStyle(color: Colors.white54, fontSize: 13),
+          style: const TextStyle(color: AppColors.muted, fontSize: 13),
         ),
       ];
     }
@@ -382,21 +410,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
       const Text(
         'COMPILATION PROPOSÉE',
         style: TextStyle(
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1,
-            color: AppColors.accent),
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1,
+          color: AppColors.coralText,
+        ),
       ),
       const SizedBox(height: 4),
       Text(
         '${plan.included.length} extraits · ${formatDuration(total)}'
         '${short ? ' (moins que ${_project.clipLength.label} : pas assez d’extraits)' : ''}',
-        style: const TextStyle(color: AppColors.accentLight, fontSize: 13),
+        style: const TextStyle(color: AppColors.blueText, fontSize: 13),
       ),
       const SizedBox(height: 4),
       const Text(
         'Le meilleur extrait ouvre la vidéo, les autres suivent dans l’ordre. '
         'Décoche ceux que tu ne veux pas, touche ▶ pour les revoir.',
-        style: TextStyle(color: Colors.white38, fontSize: 12),
+        style: TextStyle(color: AppColors.faint, fontSize: 12),
       ),
       const SizedBox(height: 12),
       SizedBox(
@@ -408,7 +437,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
           icon: const Icon(Icons.play_arrow),
           label: const Text('Regarder la compilation'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.accentLight,
             padding: const EdgeInsets.symmetric(vertical: 14),
           ),
         ),
@@ -423,8 +451,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
           icon: const Icon(Icons.file_upload_outlined),
           label: const Text('Exporter la compilation'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.button,
-            foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
           ),
         ),
@@ -441,14 +467,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
           onPlay: () => _playPart(plan.parts[i]),
           onReplace: plan.canReplace
               ? () {
-                  final ok =
-                      plan.replace(i, _project.clipLength.max);
+                  final ok = plan.replace(i, _project.clipLength.max);
                   if (!ok) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                          content: Text(
-                              'Aucun autre extrait adapté pour remplacer '
-                              'celui-ci.')),
+                        content: Text(
+                          'Aucun autre extrait adapté pour remplacer '
+                          'celui-ci.',
+                        ),
+                      ),
                     );
                     return;
                   }
@@ -466,35 +493,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
       children: [
         const Text(
           'Type d’analyse',
-          style: TextStyle(color: Colors.white70, fontSize: 13),
+          style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
         ),
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<AnalysisMode>(
-            segments: [
-              for (final m in AnalysisMode.values)
-                ButtonSegment(value: m, label: Text(m.label)),
-            ],
-            selected: {_project.analysisMode},
-            showSelectedIcon: false,
-            onSelectionChanged: _isAnalyzing
+          child: SkySegmented<AnalysisMode>(
+            values: AnalysisMode.values,
+            selected: _project.analysisMode,
+            label: (m) => m.label,
+            onChanged: _isAnalyzing
                 ? null
-                : (s) {
-                setState(() => _project.analysisMode = s.first);
-                ProjectStore.instance.changed(_project);
-              },
+                : (v) {
+                    setState(() => _project.analysisMode = v);
+                    ProjectStore.instance.changed(_project);
+                  },
           ),
         ),
         const SizedBox(height: 6),
         Text(
           _project.analysisMode.description,
-          style: const TextStyle(color: Colors.white38, fontSize: 12),
+          style: const TextStyle(color: AppColors.faint, fontSize: 12),
         ),
         const SizedBox(height: 16),
         const Text(
           'Format de la vidéo',
-          style: TextStyle(color: Colors.white70, fontSize: 13),
+          style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
         ),
         const SizedBox(height: 8),
         VideoFormatPicker(
@@ -507,60 +531,48 @@ class _PlayerScreenState extends State<PlayerScreen> {
         const SizedBox(height: 16),
         const Text(
           'Montage',
-          style: TextStyle(color: Colors.white70, fontSize: 13),
+          style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
         ),
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<EditStyle>(
-            segments: [
-              for (final e in EditStyle.values)
-                ButtonSegment(value: e, label: Text(e.label)),
-            ],
-            selected: {_project.editStyle},
-            showSelectedIcon: false,
-            onSelectionChanged:
-                _isAnalyzing ? null : (s) => _setEditStyle(s.first),
+          child: SkySegmented<EditStyle>(
+            values: EditStyle.values,
+            selected: _project.editStyle,
+            label: (e) => e.label,
+            onChanged: _isAnalyzing ? null : (v) => _setEditStyle(v),
           ),
         ),
         const SizedBox(height: 6),
         Text(
           _project.editStyle.description,
-          style: const TextStyle(color: Colors.white38, fontSize: 12),
+          style: const TextStyle(color: AppColors.faint, fontSize: 12),
         ),
         const SizedBox(height: 16),
         Text(
           _project.editStyle == EditStyle.compilation
               ? 'Durée de la compilation'
               : 'Longueur des clips',
-          style: TextStyle(color: Colors.white70, fontSize: 13),
+          style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
         ),
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<LengthFormat>(
-            segments: [
-              for (final f in LengthFormat.values)
-                ButtonSegment(value: f, label: Text(f.label)),
-            ],
-            selected: {_project.lengthFormat},
-            showSelectedIcon: false,
-            onSelectionChanged:
-                _isAnalyzing ? null : (s) => _setLengthFormat(s.first),
+          child: SkySegmented<LengthFormat>(
+            values: LengthFormat.values,
+            selected: _project.lengthFormat,
+            label: (f) => f.label,
+            onChanged: _isAnalyzing ? null : (v) => _setLengthFormat(v),
           ),
         ),
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<ClipLength>(
-            segments: [
-              for (final l in _project.lengthFormat.lengths)
-                ButtonSegment(value: l, label: Text(l.label)),
-            ],
-            selected: {_project.clipLength},
-            showSelectedIcon: false,
-            onSelectionChanged:
-                _isAnalyzing ? null : (s) => _setClipLength(s.first),
+          child: SkySegmented<ClipLength>(
+            values: _project.lengthFormat.lengths,
+            selected: _project.clipLength,
+            label: (l) => l.label,
+            onChanged: _isAnalyzing ? null : (v) => _setClipLength(v),
           ),
         ),
         const SizedBox(height: 14),
@@ -575,28 +587,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.auto_awesome),
-            label: Text(_isAnalyzing
-                ? 'Analyse en cours…'
-                : _project.analyzedWith == null
-                    ? 'Lancer l’analyse ${_project.analysisMode.label.toLowerCase()}'
-                    : 'Relancer l’analyse ${_project.analysisMode.label.toLowerCase()}'),
+            label: Text(
+              _isAnalyzing
+                  ? 'Analyse en cours…'
+                  : _project.analyzedWith == null
+                  ? 'Lancer l’analyse ${_project.analysisMode.label.toLowerCase()}'
+                  : 'Relancer l’analyse ${_project.analysisMode.label.toLowerCase()}',
+            ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.button,
-              foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
           ),
         ),
         if (_isAnalyzing && _progress != null) ...[
           const SizedBox(height: 12),
-          Text(_progress!.message,
-              style: const TextStyle(color: Colors.white70, fontSize: 13)),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: _progress!.fraction,
-            color: AppColors.accent,
-            backgroundColor: Colors.white10,
+          Text(
+            _progress!.message,
+            style: const TextStyle(color: AppColors.inkSoft, fontSize: 13),
           ),
+          const SizedBox(height: 6),
+          SkyProgress(value: _progress!.fraction),
         ],
         if (!_isAnalyzing && _timings != null) ...[
           const SizedBox(height: 10),
@@ -608,13 +618,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
             '${_timings!.transcription > Duration.zero ? ', transcription ${_elapsed(_timings!.transcription)} (${_timings!.gpu ? 'carte graphique' : 'processeur'})' : ''}'
             ' (${_timings!.singlePass ? 'lecture d’une traite' : 'méthode de secours, image par image'}'
             '${(_project.signals?.cuts.length ?? 0) > 0 ? ', ${_project.signals!.cuts.length} changements de plan' : ''}).',
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
         ],
         if (_analysisError != null) ...[
           const SizedBox(height: 12),
-          Text('Erreur : $_analysisError',
-              style: const TextStyle(color: Colors.redAccent)),
+          Text(
+            'Erreur : $_analysisError',
+            style: const TextStyle(color: AppColors.error),
+          ),
         ],
         if (!_isAnalyzing &&
             _project.analyzedWith != null &&
@@ -628,7 +640,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           Text(
             'Aucun clip de ${_project.clipLength.label} trouvé : la vidéo est '
             'peut-être trop courte. Essaie une longueur plus courte.',
-            style: const TextStyle(color: Colors.white54, fontSize: 13),
+            style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
         ],
         if (_clips.isNotEmpty) ...[
@@ -636,14 +648,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
           const Text(
             'MOMENTS FORTS',
             style: TextStyle(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
-                color: AppColors.accent),
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1,
+              color: AppColors.coralText,
+            ),
           ),
           const SizedBox(height: 4),
           const Text(
             'Touche un clip pour le regarder, ⇧ pour l’exporter.',
-            style: TextStyle(color: Colors.white38, fontSize: 12),
+            style: TextStyle(color: AppColors.faint, fontSize: 12),
           ),
           const SizedBox(height: 10),
           for (var i = 0; i < _clips.length; i++)
@@ -657,7 +670,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 showExportSheet(
                   context,
                   title: 'Exporter le clip',
-                  detail: '${formatDuration(clip.start)} → '
+                  detail:
+                      '${formatDuration(clip.start)} → '
                       '${formatDuration(clip.end)}',
                   project: _project,
                   sourceAspectRatio: _sourceAspectRatio,
@@ -677,14 +691,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
           const Text(
             'TRANSCRIPTION',
             style: TextStyle(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
-                color: AppColors.accent),
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1,
+              color: AppColors.coralText,
+            ),
           ),
           const SizedBox(height: 4),
           const Text(
             'Touche une phrase pour aller à ce moment.',
-            style: TextStyle(color: Colors.white38, fontSize: 12),
+            style: TextStyle(color: AppColors.faint, fontSize: 12),
           ),
           const SizedBox(height: 8),
           for (final s in _segments)
@@ -700,13 +715,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   children: [
                     SizedBox(
                       width: 52,
-                      child: Text(formatDuration(s.start),
-                          style: const TextStyle(
-                              color: AppColors.accentLight, fontSize: 12)),
+                      child: Text(
+                        formatDuration(s.start),
+                        style: const TextStyle(
+                          color: AppColors.blueText,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                     Expanded(
-                      child: Text(s.text,
-                          style: const TextStyle(color: Colors.white70)),
+                      child: Text(
+                        s.text,
+                        style: const TextStyle(color: AppColors.inkSoft),
+                      ),
                     ),
                   ],
                 ),
@@ -737,86 +758,78 @@ class _ClipCard extends StatelessWidget {
     final length = clip.end - clip.start;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.heroStart,
-                    borderRadius: BorderRadius.circular(12),
+      child: SkyCard(
+        onTap: onTap,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            SkyBadge(
+              size: 44,
+              child: Text(
+                '#$rank',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.blueText,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    clip.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  child: Text(
-                    '#$rank',
+                  const SizedBox(height: 4),
+                  Text(
+                    '${formatDuration(clip.start)} → '
+                    '${formatDuration(clip.end)} · '
+                    'durée ${formatDuration(length)}',
                     style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.accentLight),
+                      color: AppColors.blueText,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    clip.explanation,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              children: [
+                Text(
+                  clip.score.round().toString(),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.coralText,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        clip.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${formatDuration(clip.start)} → '
-                        '${formatDuration(clip.end)} · '
-                        'durée ${formatDuration(length)}',
-                        style: const TextStyle(
-                            color: AppColors.accentLight, fontSize: 12),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        clip.explanation,
-                        style: const TextStyle(
-                            color: Colors.white54, fontSize: 12),
-                      ),
-                    ],
-                  ),
+                const Text(
+                  '/100',
+                  style: TextStyle(color: AppColors.faint, fontSize: 10),
                 ),
-                const SizedBox(width: 8),
-                Column(
-                  children: [
-                    Text(
-                      clip.score.round().toString(),
-                      style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.accent),
-                    ),
-                    const Text('/100',
-                        style: TextStyle(color: Colors.white38, fontSize: 10)),
-                    const SizedBox(height: 6),
-                    IconButton.filled(
-                      tooltip: 'Exporter le clip',
-                      onPressed: onExport,
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.button,
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.file_upload_outlined, size: 20),
-                    ),
-                  ],
+                const SizedBox(height: 6),
+                IconButton.filled(
+                  tooltip: 'Exporter le clip',
+                  onPressed: onExport,
+                  style: coralIconStyle(size: 42, cut: 11),
+                  icon: const Icon(Icons.file_upload_outlined, size: 20),
                 ),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -852,11 +865,7 @@ class _PartTile extends StatelessWidget {
     final faded = part.included ? 1.0 : 0.45;
     return Row(
       children: [
-        Checkbox(
-          value: part.included,
-          activeColor: AppColors.accent,
-          onChanged: (v) => onToggle(v ?? false),
-        ),
+        Checkbox(value: part.included, onChanged: (v) => onToggle(v ?? false)),
         // Seules les infos de l'extrait sont estompées quand il est
         // décoché ; les boutons restent bien visibles.
         Expanded(
@@ -866,9 +875,13 @@ class _PartTile extends StatelessWidget {
               children: [
                 SizedBox(
                   width: 26,
-                  child: Text('$index',
-                      style:
-                          const TextStyle(color: Colors.white38, fontSize: 12)),
+                  child: Text(
+                    '$index',
+                    style: const TextStyle(
+                      color: AppColors.faint,
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
                 Expanded(
                   child: Column(
@@ -880,15 +893,23 @@ class _PartTile extends StatelessWidget {
                         '${(part.length.inMilliseconds / 1000).toStringAsFixed(1)} s',
                         style: const TextStyle(fontSize: 13),
                       ),
-                      Text(part.reason,
-                          style: const TextStyle(
-                              color: Colors.white54, fontSize: 11)),
+                      Text(
+                        part.reason,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 11,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                Text(part.score.round().toString(),
-                    style: const TextStyle(
-                        color: AppColors.accent, fontWeight: FontWeight.bold)),
+                Text(
+                  part.score.round().toString(),
+                  style: const TextStyle(
+                    color: AppColors.coralText,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ],
             ),
           ),
@@ -896,8 +917,10 @@ class _PartTile extends StatelessWidget {
         IconButton(
           tooltip: 'Revoir cet extrait',
           onPressed: onPlay,
-          icon: const Icon(Icons.play_circle_outline,
-              color: AppColors.accentLight),
+          icon: const Icon(
+            Icons.play_circle_outline,
+            color: AppColors.blueText,
+          ),
         ),
         if (!part.included && onReplace != null)
           TextButton.icon(
@@ -905,7 +928,7 @@ class _PartTile extends StatelessWidget {
             icon: const Icon(Icons.swap_horiz, size: 18),
             label: const Text('Remplacer'),
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.accentLight,
+              foregroundColor: AppColors.blueText,
               padding: const EdgeInsets.symmetric(horizontal: 6),
             ),
           ),

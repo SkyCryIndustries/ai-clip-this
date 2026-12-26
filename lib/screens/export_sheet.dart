@@ -8,6 +8,7 @@ import '../services/export_command.dart';
 import '../services/project_store.dart';
 import '../theme/app_colors.dart';
 import '../widgets/blur_popup.dart';
+import '../widgets/sky.dart';
 
 /// Construit l'export avec les choix faits dans la fenêtre.
 typedef ExportRequestBuilder = ExportRequest Function(
@@ -30,8 +31,9 @@ Future<void> showExportSheet(
   return showBlurSheet<void>(
     context: context,
     backgroundColor: AppColors.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    shape: const BeveledRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      side: BorderSide(color: AppColors.blue, width: 2),
     ),
     builder: (_) => ExportSheet(
       title: title,
@@ -208,10 +210,7 @@ class _ExportSheetState extends State<ExportSheet> {
             const SizedBox(height: 4),
             Text(
               widget.detail,
-              style: const TextStyle(
-                color: AppColors.accentLight,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: AppColors.blueText, fontSize: 13),
             ),
             const SizedBox(height: 18),
             ...switch (_stage) {
@@ -236,32 +235,32 @@ class _ExportSheetState extends State<ExportSheet> {
       ),
     ),
     const SizedBox(height: 16),
-    const Text('Format', style: TextStyle(color: Colors.white70, fontSize: 13)),
+    const Text(
+      'Format',
+      style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+    ),
     const SizedBox(height: 8),
     VideoFormatPicker(value: _format, onChanged: _setFormat),
     if (!_sameShape) ...[
       const SizedBox(height: 16),
       const Text(
         'Cadrage',
-        style: TextStyle(color: Colors.white70, fontSize: 13),
+        style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
       ),
       const SizedBox(height: 8),
       SizedBox(
         width: double.infinity,
-        child: SegmentedButton<FrameMode>(
-          segments: [
-            for (final f in FrameMode.choices)
-              ButtonSegment(value: f, label: Text(f.label)),
-          ],
-          selected: {_frame},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) => setState(() => _frame = s.first),
+        child: SkySegmented<FrameMode>(
+          values: FrameMode.choices,
+          selected: _frame,
+          label: (f) => f.label,
+          onChanged: (v) => setState(() => _frame = v),
         ),
       ),
       const SizedBox(height: 6),
       Text(
         _frame.description,
-        style: const TextStyle(color: Colors.white38, fontSize: 12),
+        style: const TextStyle(color: AppColors.faint, fontSize: 12),
       ),
     ],
     const SizedBox(height: 10),
@@ -269,13 +268,12 @@ class _ExportSheetState extends State<ExportSheet> {
       contentPadding: EdgeInsets.zero,
       value: _subtitles && _hasTranscript,
       onChanged: _hasTranscript ? (v) => setState(() => _subtitles = v) : null,
-      activeThumbColor: AppColors.accent,
       title: const Text('Sous-titres incrustés'),
       subtitle: Text(
         _hasTranscript
             ? 'Le mot prononcé est surligné en jaune.'
             : 'Disponible après une analyse complète.',
-        style: const TextStyle(color: Colors.white38, fontSize: 12),
+        style: const TextStyle(color: AppColors.faint, fontSize: 12),
       ),
     ),
     if (_error != null) ...[
@@ -284,12 +282,14 @@ class _ExportSheetState extends State<ExportSheet> {
         'Erreur : $_error',
         maxLines: 6,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+        style: const TextStyle(color: AppColors.error, fontSize: 12),
       ),
     ],
     const SizedBox(height: 10),
-    Text(_sizeNote,
-        style: const TextStyle(color: Colors.white38, fontSize: 12)),
+    Text(
+      _sizeNote,
+      style: const TextStyle(color: AppColors.faint, fontSize: 12),
+    ),
     const SizedBox(height: 14),
     SizedBox(
       width: double.infinity,
@@ -298,8 +298,6 @@ class _ExportSheetState extends State<ExportSheet> {
         icon: const Icon(Icons.movie_creation_outlined),
         label: const Text('Exporter la vidéo'),
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.button,
-          foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 16),
         ),
       ),
@@ -311,14 +309,10 @@ class _ExportSheetState extends State<ExportSheet> {
       _progress == 0
           ? 'Préparation…'
           : 'Montage en cours : ${(_progress * 100).round()} %',
-      style: const TextStyle(color: Colors.white70),
+      style: const TextStyle(color: AppColors.inkSoft),
     ),
     const SizedBox(height: 10),
-    LinearProgressIndicator(
-      value: _progress == 0 ? null : _progress,
-      color: AppColors.accent,
-      backgroundColor: Colors.white10,
-    ),
+    SkyProgress(value: _progress == 0 ? null : _progress),
     const SizedBox(height: 14),
     TextButton.icon(
       onPressed: () => _exporter.cancel(),
@@ -330,12 +324,12 @@ class _ExportSheetState extends State<ExportSheet> {
   List<Widget> _done() => [
     Row(
       children: [
-        const Icon(Icons.check_circle, color: Colors.greenAccent),
+        const Icon(Icons.check_circle, color: AppColors.success),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             'C’est prêt ! (${_took!.inSeconds} s)\n${_result!.fileName}',
-            style: const TextStyle(color: Colors.white70),
+            style: const TextStyle(color: AppColors.inkSoft),
           ),
         ),
       ],
@@ -348,8 +342,6 @@ class _ExportSheetState extends State<ExportSheet> {
         icon: const Icon(Icons.download),
         label: Text(_exporter.saveLabel),
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.button,
-          foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 14),
         ),
       ),
@@ -391,30 +383,20 @@ class VideoFormatPicker extends StatelessWidget {
       children: [
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<VideoFormat>(
-            segments: [
-              for (final f in VideoFormat.values)
-                ButtonSegment(
-                  value: f,
-                  icon: Icon(
-                    f == VideoFormat.vertical
-                        ? Icons.stay_current_portrait
-                        : Icons.stay_current_landscape,
-                  ),
-                  label: Text(f.label),
-                ),
-            ],
-            selected: {value},
-            showSelectedIcon: false,
-            onSelectionChanged: onChanged == null
-                ? null
-                : (s) => onChanged!(s.first),
+          child: SkySegmented<VideoFormat>(
+            values: VideoFormat.values,
+            selected: value,
+            label: (f) => f.label,
+            icon: (f) => f == VideoFormat.vertical
+                ? Icons.stay_current_portrait
+                : Icons.stay_current_landscape,
+            onChanged: onChanged,
           ),
         ),
         const SizedBox(height: 6),
         Text(
           value.description,
-          style: const TextStyle(color: Colors.white38, fontSize: 12),
+          style: const TextStyle(color: AppColors.faint, fontSize: 12),
         ),
       ],
     );
